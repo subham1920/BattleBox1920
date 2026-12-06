@@ -11,12 +11,12 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Registry of built-in MCC Island Battle Box vanilla-visual custom items.
@@ -53,11 +53,19 @@ public final class CustomItemRegistry {
         this.throwerKey = throwerKey;
         this.arenaKey = arenaKey;
 
-        Map<String, CustomItemDefinition> map = new LinkedHashMap<>();
+        Map<String, CustomItemDefinition> map = new ConcurrentHashMap<>();
         for (CustomItemDefinition def : builtInItems()) {
             map.put(def.id(), def);
         }
-        this.definitions = Collections.unmodifiableMap(map);
+        this.definitions = map;
+    }
+
+    /**
+     * Registers a custom item definition at runtime (used by {@code BattleBoxAPI}).
+     */
+    public void register(@NotNull CustomItemDefinition definition) {
+        Objects.requireNonNull(definition, "definition");
+        definitions.put(definition.id().trim().toUpperCase(Locale.ROOT), definition);
     }
 
     public @NotNull NamespacedKey itemKey() {
@@ -80,11 +88,11 @@ public final class CustomItemRegistry {
     }
 
     public @NotNull Collection<CustomItemDefinition> all() {
-        return definitions.values();
+        return Collections.unmodifiableCollection(definitions.values());
     }
 
     public @NotNull List<String> ids() {
-        return List.copyOf(definitions.keySet());
+        return definitions.keySet().stream().sorted().toList();
     }
 
     public @NotNull Optional<CustomItemDefinition> identify(@Nullable ItemStack stack) {

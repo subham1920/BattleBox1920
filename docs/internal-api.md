@@ -121,10 +121,38 @@ kits:
 - `BattleBoxMatch` & `MatchManager`: Manages match lifecycles, `MULTI_ARENA` snapshot restore vs. `DEDICATED` continuous cycles, 1-life spectator elimination, gate sealing/clearing, and `CombatContext` team/arena queries.
 - `MatchHudManager` & `MatchSidebarRenderer`: Adventure `BossBar`, `Title` cues, flicker-free Paper/Purpur `Score#customName` + `NumberFormat.blank()` sidebars, and Folia `ActionBar` fallback when `PlatformSupport.isFolia()` is `true`.
 
-## 6. Planned Bukkit/Paper Events
-All custom events live in `io.github.subham1920.battlebox1920.api.event` and are dispatched on the owning region/global thread:
-- `MatchStartEvent` — Fired when a `ROUND_ROBIN_4X4` or `STANDALONE_4V4` match transitions from lobby/queue to active play.
-- `RoundStartEvent` — Fired at the beginning of each round (after kit selection or countdown).
-- `RoundEndEvent` — Fired when a team fills the center capture zone, eliminates the opposing team, or the round timer expires (draw/tiebreak).
-- `MatchEndEvent` — Fired once final standings and points are tallied.
-- `CenterCaptureEvent` — Fired when a team completes capturing the center zone.
+## 6. Public Developer API & Bukkit Events (`io.github.subham1920.battlebox1920.api`)
+BattleBox1920 exposes `BattleBoxAPI` via both `BattleBoxAPIProvider.get()` and Bukkit's `ServicesManager`.
+
+### Events (`io.github.subham1920.battlebox1920.api.event`)
+- `BattleBoxMatchStartEvent` — Fired when a match transitions into active play (`arena`, `participants`, `gameMode`).
+- `BattleBoxRoundStartEvent` — Fired when round gates open (`arena`, `roundNumber`, `totalRounds`).
+- `BattleBoxRoundEndEvent` — Fired when a round ends (`arena`, `roundNumber`, `winningTeam`, `teamOutcomes`, `fullCapture`).
+- `BattleBoxMatchEndEvent` — Fired once all rounds complete (`arena`, `winningTeam`, `finalPlayerScores`).
+- `BattleBoxKitSelectEvent` (`Cancellable`) — Fired when a player clicks a kit inside `KitSelectorGui` (`player`, `arena`, `team`, `kitId`).
+
+### Example: Querying `BattleBoxAPI` & Listening to `BattleBoxRoundEndEvent`
+```java
+import io.github.subham1920.battlebox1920.api.BattleBoxAPI;
+import io.github.subham1920.battlebox1920.api.BattleBoxAPIProvider;
+import io.github.subham1920.battlebox1920.api.event.BattleBoxRoundEndEvent;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+
+public final class MyAddonListener implements Listener {
+
+    public void inspectApi() {
+        BattleBoxAPI api = BattleBoxAPIProvider.get();
+        api.getArenas().forEach(arena -> {
+            // Inspect loaded arena definitions or register custom items/reset strategies
+        });
+    }
+
+    @EventHandler
+    public void onRoundEnd(BattleBoxRoundEndEvent event) {
+        String arenaId = event.getArena().id();
+        String winner = event.getWinningTeam() != null ? event.getWinningTeam().displayName() : "Draw";
+        boolean instantCapture = event.isFullCapture();
+    }
+}
+```

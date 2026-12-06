@@ -1,5 +1,7 @@
 package io.github.subham1920.battlebox1920.kit;
 
+import io.github.subham1920.battlebox1920.api.event.BattleBoxKitSelectEvent;
+import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
 import io.github.subham1920.battlebox1920.arena.TeamColor;
 import io.github.subham1920.battlebox1920.item.CustomItemDefinition;
 import io.github.subham1920.battlebox1920.item.CustomItemRegistry;
@@ -17,6 +19,7 @@ import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -36,6 +39,7 @@ public final class KitSelectorGui implements InventoryHolder {
 
     private final Inventory inventory;
     private final Player viewer;
+    private final @Nullable ArenaDefinition arena;
     private final TeamColor team;
     private final KitManager kitManager;
     private final KitSelectionTracker tracker;
@@ -44,12 +48,14 @@ public final class KitSelectorGui implements InventoryHolder {
 
     private KitSelectorGui(
             @NotNull Player viewer,
+            @Nullable ArenaDefinition arena,
             @NotNull TeamColor team,
             @NotNull KitManager kitManager,
             @NotNull KitSelectionTracker tracker,
             @NotNull CustomItemRegistry itemRegistry
     ) {
         this.viewer = Objects.requireNonNull(viewer, "viewer");
+        this.arena = arena;
         this.team = Objects.requireNonNull(team, "team");
         this.kitManager = Objects.requireNonNull(kitManager, "kitManager");
         this.tracker = Objects.requireNonNull(tracker, "tracker");
@@ -70,7 +76,18 @@ public final class KitSelectorGui implements InventoryHolder {
             @NotNull KitSelectionTracker tracker,
             @NotNull CustomItemRegistry itemRegistry
     ) {
-        KitSelectorGui gui = new KitSelectorGui(player, team, kitManager, tracker, itemRegistry);
+        open(player, null, team, kitManager, tracker, itemRegistry);
+    }
+
+    public static void open(
+            @NotNull Player player,
+            @Nullable ArenaDefinition arena,
+            @NotNull TeamColor team,
+            @NotNull KitManager kitManager,
+            @NotNull KitSelectionTracker tracker,
+            @NotNull CustomItemRegistry itemRegistry
+    ) {
+        KitSelectorGui gui = new KitSelectorGui(player, arena, team, kitManager, tracker, itemRegistry);
         player.openInventory(gui.inventory);
     }
 
@@ -86,6 +103,11 @@ public final class KitSelectorGui implements InventoryHolder {
     public void handleClick(@NotNull InventoryClickEvent event, @NotNull Player player) {
         String kitId = slotToKitId.get(event.getRawSlot());
         if (kitId == null) {
+            return;
+        }
+        BattleBoxKitSelectEvent selectEvent = new BattleBoxKitSelectEvent(player, arena, team, kitId);
+        Bukkit.getPluginManager().callEvent(selectEvent);
+        if (selectEvent.isCancelled()) {
             return;
         }
         KitSelectionTracker.SelectionResult result = tracker.selectKit(team, player.getUniqueId(), kitId);

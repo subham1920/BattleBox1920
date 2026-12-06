@@ -22,7 +22,8 @@ Bundled with Paper API (`net.kyori.adventure.*`):
 
 ## 4. bStats (`org.bstats:bstats-bukkit:3.2.1`)
 - Shaded via `com.gradleup.shadow` and relocated to `io.github.subham1920.battlebox1920.libs.bstats`.
-- Guarded in `BattleBox1920Plugin` behind `bstats-enabled: true` and `BSTATS_PLUGIN_ID > 0` (`0` placeholder until registered on bstats.org).
+- Managed by `MetricsManager` behind `bstats-enabled: true` and `MetricsManager.BSTATS_PLUGIN_ID > 0` (`0` placeholder until registered on bstats.org).
+- Custom `SimplePie` charts: `server_mode`, `game_mode`, `storage_type`, `arena_reset_strategy`, `folia_detected`.
 
 ## 5. Runtime-Loaded Storage Libraries (`BattleBox1920Loader`)
 Resolved at startup from `MavenLibraryResolver.MAVEN_CENTRAL_DEFAULT_MIRROR` (`compileOnly` in Gradle so the shaded JAR stays thin):
@@ -52,6 +53,6 @@ Used by `ArenaSettingsDialog` for native client settings forms without chat prom
 - On Paper/Purpur (`!PlatformSupport.isFolia()`), `MatchSidebarRenderer` uses per-player `Scoreboard`s with `Criteria.DUMMY`, `Score#customName(Component)`, and `NumberFormat.blank()` for flicker-free Adventure sidebars.
 - On Folia (`PlatformSupport.isFolia()`), `Bukkit.getScoreboardManager()` is bypassed in favor of `EntityScheduler`-dispatched Adventure `ActionBar` + `BossBar` updates.
 
-## 10. Optional Soft Dependencies (Future Milestones)
+## 10. Optional Soft Dependencies
+- **PlaceholderAPI (`me.clip:placeholderapi:2.11.6`):** `compileOnly` from `https://repo.extendedclip.com/releases/`, declared optional (`required: false`, `load: BEFORE`) in `paper-plugin.yml`. Loaded only via `PlaceholderHook` when enabled; `BattleBoxPlaceholderExpansion` reads exclusively from `PlayerStatsCache`, `MatchManager`, and `LeaderboardCache` so `onRequest` never blocks.
 - **AdvancedSlimePaper / Purpur Slime Adapter:** Optional `SLIME` `ArenaResetStrategy` detected via `Class.forName("com.infernalsuite.asp.api.AdvancedSlimePaperAPI")` at runtime (with automatic `IN_PLACE` fallback).
-- **PlaceholderAPI:** Optional `PlaceholderExpansion` exposing Battle Box player stats (wins, kills, captures, points) to external scoreboards/tabs.

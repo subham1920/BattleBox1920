@@ -1,5 +1,8 @@
 package io.github.subham1920.battlebox1920;
 
+import io.github.subham1920.battlebox1920.api.BattleBoxAPI;
+import io.github.subham1920.battlebox1920.api.BattleBoxAPIImpl;
+import io.github.subham1920.battlebox1920.api.BattleBoxAPIProvider;
 import io.github.subham1920.battlebox1920.arena.ArenaManager;
 import io.github.subham1920.battlebox1920.arena.ArenaRepository;
 import io.github.subham1920.battlebox1920.arena.reset.ArenaResetStrategy;
@@ -11,6 +14,9 @@ import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.core.PlatformSupport;
 import io.github.subham1920.battlebox1920.game.MatchListener;
 import io.github.subham1920.battlebox1920.game.MatchManager;
+import io.github.subham1920.battlebox1920.integration.MetricsManager;
+import io.github.subham1920.battlebox1920.integration.PlaceholderHook;
+import io.github.subham1920.battlebox1920.integration.PlayerStatsCache;
 import io.github.subham1920.battlebox1920.item.CustomItemFactory;
 import io.github.subham1920.battlebox1920.item.CustomItemListener;
 import io.github.subham1920.battlebox1920.item.CustomItemRegistry;
@@ -25,10 +31,9 @@ import io.github.subham1920.battlebox1920.setup.gui.SetupGuiListener;
 import io.github.subham1920.battlebox1920.storage.StatsRepository;
 import io.github.subham1920.battlebox1920.storage.StorageManager;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
-import org.bstats.bukkit.Metrics;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
@@ -36,12 +41,6 @@ import java.util.List;
  * Main Paper/Folia plugin entrypoint for BattleBox1920.
  */
 public final class BattleBox1920Plugin extends JavaPlugin {
-
-    /**
-     * TODO: replace with real bStats plugin ID before release.
-     * Metrics stay disabled while this placeholder remains {@code <= 0}.
-     */
-    private static final int BSTATS_PLUGIN_ID = 0;
 
     private FoliaScheduler scheduler;
     private BattleBoxConfig battleBoxConfig;
@@ -55,7 +54,9 @@ public final class BattleBox1920Plugin extends JavaPlugin {
     private KitManager kitManager;
     private KitLoadoutApplier kitLoadoutApplier;
     private MatchManager matchManager;
-    private @Nullable Metrics metrics;
+    private PlayerStatsCache playerStatsCache;
+    private BattleBoxAPI api;
+    private MetricsManager metricsManager;
 
     @Override
     @SuppressWarnings("UnstableApiUsage")
@@ -114,6 +115,8 @@ public final class BattleBox1920Plugin extends JavaPlugin {
                 getLogger()
         );
 
+        this.playerStatsCache = new PlayerStatsCache(this::getStatsRepository);
+
         getServer().getPluginManager().registerEvents(new SetupGuiListener(), this);
         getServer().getPluginManager().registerEvents(new SetupSessionListener(setupSessionManager), this);
         getServer().getPluginManager().registerEvents(
@@ -122,6 +125,26 @@ public final class BattleBox1920Plugin extends JavaPlugin {
         );
         getServer().getPluginManager().registerEvents(new KitGuiListener(kitLoadoutApplier), this);
         getServer().getPluginManager().registerEvents(new MatchListener(matchManager, arenaResetStrategy), this);
+        getServer().getPluginManager().registerEvents(playerStatsCache, this);
+
+        this.api = new BattleBoxAPIImpl(
+                arenaManager,
+                matchManager,
+                this::getStorageManager,
+                kitManager,
+                customItemRegistry,
+                arenaResetStrategy
+        );
+        BattleBoxAPIProvider.register(api);
+        getServer().getServicesManager().register(BattleBoxAPI.class, api, this, ServicePriority.Normal);
+
+        PlaceholderHook.registerIfPresent(
+                this,
+                playerStatsCache,
+                matchManager,
+                () -> storageManager.getLeaderboardCache(),
+                this::getStatsRepository
+        );
 
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event ->
                 event.registrar().register(
@@ -140,7 +163,8 @@ public final class BattleBox1920Plugin extends JavaPlugin {
                 )
         );
 
-        initMetrics();
+        this.metricsManager = new MetricsManager(this, this::getBattleBoxConfig);
+        this.metricsManager.start();
 
         getLogger().info(String.format(
                 "BattleBox1920 v%s enabled on %s (MC %s, foliaCompatible=%s, serverMode=%s, gameMode=%s, reset=%s, storage=%s)",
@@ -157,6 +181,9 @@ public final class BattleBox1920Plugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        getServer().getServicesManager().unregisterAll(this);
+        BattleBoxAPIProvider.unregister();
+
         if (matchManager != null) {
             matchManager.shutdownAll();
         }
@@ -172,9 +199,9 @@ public final class BattleBox1920Plugin extends JavaPlugin {
         if (storageManager != null) {
             storageManager.stop();
         }
-        if (metrics != null) {
-            metrics.shutdown();
-            metrics = null;
+        if (metricsManager != null) {
+            metricsManager.shutdown();
+            metricsManager = null;
         }
         getLogger().info("BattleBox1920 disabled cleanly.");
     }
@@ -275,10 +302,10 @@ public final class BattleBox1920Plugin extends JavaPlugin {
         return matchManager;
     }
 
-    private void initMetrics() {
-        if (!battleBoxConfig.bstatsEnabled() || BSTATS_PLUGIN_ID <= 0) {
-            return;
+    public @NotNull BattleBoxAPI getBattleBoxAPI() {
+        if (api == null) {
+            throw new IllegalStateException("BattleBoxAPI accessed before plugin enable.");
         }
-        this.metrics = new Metrics(this, BSTATS_PLUGIN_ID);
+        return api;
     }
 }

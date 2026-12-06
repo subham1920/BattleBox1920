@@ -1,5 +1,9 @@
 package io.github.subham1920.battlebox1920.game;
 
+import io.github.subham1920.battlebox1920.api.event.BattleBoxMatchEndEvent;
+import io.github.subham1920.battlebox1920.api.event.BattleBoxMatchStartEvent;
+import io.github.subham1920.battlebox1920.api.event.BattleBoxRoundEndEvent;
+import io.github.subham1920.battlebox1920.api.event.BattleBoxRoundStartEvent;
 import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
 import io.github.subham1920.battlebox1920.arena.BlockPos;
 import io.github.subham1920.battlebox1920.arena.CuboidRegion;
@@ -130,6 +134,14 @@ public final class BattleBoxMatch {
 
     public @NotNull MatchState state() {
         return state;
+    }
+
+    public int currentRound() {
+        return currentRound;
+    }
+
+    public int totalRounds() {
+        return totalRounds;
     }
 
     public int playerCount() {
@@ -267,7 +279,7 @@ public final class BattleBoxMatch {
         if (mp == null) {
             return;
         }
-        KitSelectorGui.open(player, mp.team(), kitManager, kitTracker, itemRegistry);
+        KitSelectorGui.open(player, arena, mp.team(), kitManager, kitTracker, itemRegistry);
     }
 
     public synchronized void onCenterBlockPlaced(@NotNull BlockPos pos, @NotNull MatchPlayerState placer) {
@@ -277,7 +289,7 @@ public final class BattleBoxMatch {
         centerTracker.recordPlacement(pos, placer.team());
         placer.addWoolPlaced();
         refreshHud();
-        centerTracker.checkFullCapture().ifPresent(this::endRound);
+        centerTracker.checkFullCapture().ifPresent(winner -> endRound(winner, true));
     }
 
     public synchronized void onCenterBlockBroken(@NotNull BlockPos pos) {
@@ -409,7 +421,7 @@ public final class BattleBoxMatch {
             }
             case ACTIVE -> {
                 if (secondsLeft <= 0) {
-                    endRound(centerTracker.resolveTimeoutWinner().orElse(null));
+                    endRound(centerTracker.resolveTimeoutWinner().orElse(null), false);
                 } else {
                     secondsLeft--;
                 }
@@ -455,6 +467,11 @@ public final class BattleBoxMatch {
         kitTracker.clearAll();
 
         state = MatchState.RESETTING;
+        Bukkit.getPluginManager().callEvent(new BattleBoxMatchStartEvent(
+                arena,
+                playerStates.keySet(),
+                arena.gameMode()
+        ));
         resetStrategy.captureBaseline(arena).thenRun(() -> scheduler.runGlobal(this::startNextRound));
     }
 
@@ -488,7 +505,7 @@ public final class BattleBoxMatch {
             scheduler.runForEntity(player, () -> {
                 resetPlayerVitals(player, GameMode.ADVENTURE);
                 player.getInventory().clear();
-                KitSelectorGui.open(player, mp.team(), kitManager, kitTracker, itemRegistry);
+                KitSelectorGui.open(player, arena, mp.team(), kitManager, kitTracker, itemRegistry);
             }, null);
         }
 
@@ -525,6 +542,8 @@ public final class BattleBoxMatch {
             }, null);
         }
 
+        Bukkit.getPluginManager().callEvent(new BattleBoxRoundStartEvent(arena, currentRound, totalRounds));
+
         hudManager.showTitleAndSound(
                 playerStates.values(),
                 "<green><bold>FIGHT!</bold></green>",
@@ -535,7 +554,7 @@ public final class BattleBoxMatch {
         refreshHud();
     }
 
-    private synchronized void endRound(@Nullable TeamColor winningTeam) {
+    private synchronized void endRound(@Nullable TeamColor winningTeam, boolean fullCapture) {
         if (state != MatchState.ACTIVE) {
             return;
         }
@@ -546,16 +565,19 @@ public final class BattleBoxMatch {
         timedOrbManager.cancelAllForArena(arena.id());
 
         ScoreCalculator calculator = new ScoreCalculator(configSupplier.get().rules());
+        EnumMap<TeamColor, RoundOutcome> teamOutcomes = new EnumMap<>(TeamColor.class);
+        for (TeamColor color : roster.activeTeams()) {
+            if (winningTeam == null) {
+                teamOutcomes.put(color, RoundOutcome.DRAW);
+            } else if (color == winningTeam) {
+                teamOutcomes.put(color, RoundOutcome.WIN);
+            } else {
+                teamOutcomes.put(color, RoundOutcome.LOSS);
+            }
+        }
 
         for (MatchPlayerState mp : playerStates.values()) {
-            RoundOutcome outcome;
-            if (winningTeam == null) {
-                outcome = RoundOutcome.DRAW;
-            } else if (mp.team() == winningTeam) {
-                outcome = RoundOutcome.WIN;
-            } else {
-                outcome = RoundOutcome.LOSS;
-            }
+            RoundOutcome outcome = teamOutcomes.getOrDefault(mp.team(), RoundOutcome.DRAW);
 
             int teamCount = roster.teamSize(mp.team());
             int bonus = calculator.roundOutcomeBonus(outcome, teamCount);
@@ -574,6 +596,14 @@ public final class BattleBoxMatch {
                     outcome
             );
         }
+
+        Bukkit.getPluginManager().callEvent(new BattleBoxRoundEndEvent(
+                arena,
+                currentRound,
+                winningTeam,
+                teamOutcomes,
+                fullCapture
+        ));
 
         if (winningTeam != null) {
             String hex = winningTeam.textColor().asHexString();
@@ -604,12 +634,16 @@ public final class BattleBoxMatch {
         totalPhaseSeconds = INTERMISSION_SECONDS;
 
         TeamColor winningTeam = resolveMatchWinningTeam();
+        Map<UUID, Integer> finalScores = new HashMap<>();
         for (MatchPlayerState mp : playerStates.values()) {
+            finalScores.put(mp.uuid(), mp.matchPoints());
             boolean won = winningTeam != null && mp.team() == winningTeam;
             statsRepository.recordMatchResult(mp.uuid(), mp.name(), won);
             kitTracker.getSelectedKitId(mp.uuid())
                     .ifPresent(kitId -> statsRepository.updateFavoriteKit(mp.uuid(), kitId));
         }
+
+        Bukkit.getPluginManager().callEvent(new BattleBoxMatchEndEvent(arena, winningTeam, finalScores));
 
         if (winningTeam != null) {
             String hex = winningTeam.textColor().asHexString();

@@ -1,38 +1,67 @@
 # BattleBox1920
 
-An open-source, Folia-safe Paper/Purpur Minecraft plugin recreating the MCC Island Battle Box minigame using vanilla-only visuals and modern Paper APIs.
+[![CI](https://img.shields.io/github/actions/workflow/status/subham1920/BattleBox1920/ci.yml?branch=main&label=CI)](.github/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Modrinth](https://img.shields.io/badge/Modrinth-placeholder-brightgreen)](#)
+[![bStats](https://img.shields.io/badge/bStats-placeholder-blue)](#)
+
+An open-source, **Folia-safe** Paper/Purpur Minecraft minigame plugin recreating **MCC Island Battle Box** using vanilla-only visuals, Adventure/MiniMessage formatting, and modern Paper APIs.
 
 ## Compatibility
-- **Minecraft Versions:** `26.1` – `26.3`
-- **Platforms:** Paper, Purpur, and Folia (`folia-supported: true`, zero NMS, Folia-safe region/entity/async scheduling)
+- **Minecraft:** `26.1` – `26.3`
+- **Servers:** Paper, Purpur, and Folia (`folia-supported: true`, zero NMS, zero `BukkitScheduler`)
 - **Java:** Java 25
+- **Optional Plugins:** PlaceholderAPI `2.11.6+`, AdvancedSlimePaper (`SLIME` reset strategy)
 
-## Features (Planned & Architecture)
-- **Game Modes:** 4-team Round-Robin (`ROUND_ROBIN_4X4`) and standalone 4v4 (`STANDALONE_4V4`)
-- **Server Modes:** Multi-arena (`MULTI_ARENA`) and dedicated (`DEDICATED`)
-- **Vanilla Mechanics:** MCC Island Battle Box inspired kits, Sparks, Orbs, and Timed Orbs using vanilla items and Adventure/MiniMessage UI
-- **Pluggable Persistence & Arena Reset:** Runtime-loaded HikariCP + SQLite/MySQL/MariaDB/PostgreSQL storage and `IN_PLACE` or optional `SLIME` arena resets
+## Quick Start & Arena Setup
+1. Drop `BattleBox1920-<version>.jar` into `plugins/` and start your server (SQLite + `kits.yml` + `config.yml` initialize automatically).
+2. Run `/bb setup` to open the **Arenas Dashboard** Chest GUI.
+3. Click **Create New Arena** to open the **Paper 26.1 Native Dialog** form (ID, display name, mode, center material, timers).
+4. Use the PDC hotbar tools and live particle previews to set:
+   - **Slot 0:** Arena Bounds (`Left=Pos1`, `Right=Pos2`)
+   - **Slot 1:** 3×3 Capture Center (`Right-Click` center block, or `Shift+Right-Click` for manual corners)
+   - **Slot 2:** Waiting Lobby (`Left-Click`) & Spectator Spawn (`Right-Click`)
+   - **Slot 3:** Team Spawns (`Right-Click`, auto-detects colored floor blocks; `Shift+Right-Click` cycles `RED → BLUE → LIME → YELLOW`)
+   - **Slot 4:** Team Starting Gates (`Left=Pos1`, `Right=Pos2`)
+   - **Slot 7:** Checklist & Quick-Teleport GUI / Enable toggle
+   - **Slot 8:** Save & Exit Setup (restores your inventory & gamemode)
+5. Players join with `/bb join` (or auto-join in `DEDICATED` mode).
 
-## Building
+## Commands
+| Command | Description | Permission |
+| --- | --- | --- |
+| `/bb join [arenaId]` | Join a Battle Box match | Everyone |
+| `/bb leave` | Leave your current match | Everyone |
+| `/bb kit` | Open the kit selector during `KIT_SELECTION` | Everyone |
+| `/bb stats [player]` | View lifetime Battle Box statistics | Everyone |
+| `/bb top [points\|kills\|wins\|round_wins\|wool]` | View top-10 cached leaderboard | Everyone |
+| `/bb setup [arenaId\|save\|exit]` | Open Setup Dashboard or edit an arena | `battlebox1920.admin` |
+| `/bb forcestart` | Force-start current waiting match | `battlebox1920.admin` |
+| `/bb giveitem <itemId> [amount]` | Give a Spark, Orb, or Timed Orb for testing | `battlebox1920.admin` |
+| `/bb reload` | Reload `config.yml`, arenas, and `kits.yml` | `battlebox1920.admin` |
+
+## Permissions
+| Permission | Description | Default |
+| --- | --- | --- |
+| `battlebox1920.admin` | Access `/bb setup`, `/bb forcestart`, `/bb giveitem`, and `/bb reload` | OP |
+
+## PlaceholderAPI Placeholders (`%battlebox1920_<name>%`)
+- **Player Stats (non-blocking cache):** `points`, `kills`, `deaths`, `match_wins`, `round_wins`, `wool_placed`, `favorite_kit`
+- **Live Match State:** `arena`, `state`, `team`, `round`, `match_points`
+- **Leaderboards (via `LeaderboardCache`):** `top_<metric>_<rank>_name` and `top_<metric>_<rank>_value` (e.g. `%battlebox1920_top_points_1_name%`; metrics: `points`, `kills`, `match_wins`, `round_wins`, `wool_placed`)
+
+## Building from Source
 Requires **Java 25**:
-
 ```bash
 ./gradlew clean build test
 ```
+Output JAR: `build/libs/BattleBox1920-0.1.0-SNAPSHOT.jar`
 
-The shaded plugin JAR will be output to `build/libs/BattleBox1920-0.1.0-SNAPSHOT.jar`.
-
-For local server testing via `run-paper`:
-
-```bash
-./gradlew runServer
-```
-
-## Documentation
+## Documentation & License
 - [ARCHITECTURE.md](ARCHITECTURE.md)
+- [CONTRIBUTING.md](CONTRIBUTING.md)
+- [CHANGELOG.md](CHANGELOG.md)
 - [Project Structure](docs/project-structure.md)
-- [Internal API Contracts](docs/internal-api.md)
+- [Internal API & Event Examples](docs/internal-api.md)
 - [External APIs](docs/external-apis.md)
-
-## License
-[MIT](LICENSE)
+- Licensed under the [MIT License](LICENSE).

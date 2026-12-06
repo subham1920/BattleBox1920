@@ -2,16 +2,28 @@
 
 ```text
 BattleBox1920/
-├── .github/workflows/ci.yml        # GitHub Actions CI (Java 25, ./gradlew clean build test)
+├── .github/workflows/
+│   ├── ci.yml                      # GitHub Actions CI (Java 25, ./gradlew clean build test)
+│   └── release.yml                 # Tag/manual release workflow (mc-publish: GitHub, Modrinth, CurseForge)
 ├── docs/
 │   ├── project-structure.md        # Repository & package map
-│   ├── internal-api.md             # Internal SPI/API contracts & planned events
+│   ├── internal-api.md             # Internal SPI/API contracts & public event examples
 │   └── external-apis.md            # External platform & library references
 ├── src/
 │   ├── main/
 │   │   ├── java/io/github/subham1920/battlebox1920/
 │   │   │   ├── BattleBox1920Loader.java   # Paper PluginLoader (runtime Maven Central deps)
-│   │   │   ├── BattleBox1920Plugin.java   # JavaPlugin lifecycle, config, scheduler, bStats
+│   │   │   ├── BattleBox1920Plugin.java   # JavaPlugin lifecycle, ServicesManager & listeners
+│   │   │   ├── api/
+│   │   │   │   ├── BattleBoxAPI.java
+│   │   │   │   ├── BattleBoxAPIImpl.java
+│   │   │   │   ├── BattleBoxAPIProvider.java
+│   │   │   │   └── event/
+│   │   │   │       ├── BattleBoxKitSelectEvent.java
+│   │   │   │       ├── BattleBoxMatchEndEvent.java
+│   │   │   │       ├── BattleBoxMatchStartEvent.java
+│   │   │   │       ├── BattleBoxRoundEndEvent.java
+│   │   │   │       └── BattleBoxRoundStartEvent.java
 │   │   │   ├── core/
 │   │   │   │   ├── FoliaScheduler.java    # Global/Region/Entity/Async scheduler facade
 │   │   │   │   └── PlatformSupport.java   # Folia & ServerBuildInfo detection
@@ -49,6 +61,12 @@ BattleBox1920/
 │   │   │   │   ├── MatchState.java
 │   │   │   │   ├── ScoreCalculator.java
 │   │   │   │   └── TeamRoster.java        # Balanced team assignment
+│   │   │   ├── integration/
+│   │   │   │   ├── BattleBoxPlaceholderExpansion.java
+│   │   │   │   ├── BattleBoxPlaceholderParser.java
+│   │   │   │   ├── MetricsManager.java
+│   │   │   │   ├── PlaceholderHook.java
+│   │   │   │   └── PlayerStatsCache.java
 │   │   │   ├── item/
 │   │   │   │   ├── CombatContext.java
 │   │   │   │   ├── CustomItemDefinition.java
@@ -102,6 +120,7 @@ BattleBox1920/
 │   │   │       └── paper-plugin.yml           # Paper plugin manifest (folia-supported: true)
 │   └── test/
 │       └── java/io/github/subham1920/battlebox1920/
+│           ├── api/event/BattleBoxEventsTest.java
 │           ├── arena/
 │           │   ├── ArenaDefinitionTest.java
 │           │   └── ArenaRepositoryTest.java
@@ -110,6 +129,7 @@ BattleBox1920/
 │           │   ├── CenterCaptureTrackerTest.java
 │           │   ├── ScoreCalculatorTest.java
 │           │   └── TeamRosterTest.java
+│           ├── integration/BattleBoxPlaceholderParserTest.java
 │           ├── item/CustomItemRegistryTest.java
 │           ├── kit/
 │           │   ├── KitRepositoryTest.java
@@ -117,13 +137,10 @@ BattleBox1920/
 │           └── storage/SqlStatsRepositoryTest.java
 ├── ARCHITECTURE.md                 # Strict architecture & coding contract
 ├── build.gradle.kts                # Gradle Kotlin DSL build (Shadow + Run-Paper + JUnit 5)
+├── CHANGELOG.md
+├── CONTRIBUTING.md
 ├── gradle.properties
 ├── LICENSE                         # MIT (Copyright 2026 subham1920)
 ├── README.md
 └── settings.gradle.kts
 ```
-
-## Planned Package Expansion
-Subsequent milestones will populate the remaining contracted packages under `io.github.subham1920.battlebox1920`:
-- `integration/` — PlaceholderAPI expansion and AdvancedSlimePaper/Purpur bridge.
-- `api/` — Public interfaces and Paper `Event` classes.

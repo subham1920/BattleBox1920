@@ -75,6 +75,13 @@ public final class StorageManager {
         return repository;
     }
 
+    public @NotNull LeaderboardCache getLeaderboardCache() {
+        if (repository == null) {
+            throw new IllegalStateException("StorageManager has not been started yet.");
+        }
+        return repository.getLeaderboardCache();
+    }
+
     /**
      * Closes the repository executor and HikariCP data source cleanly.
      */
