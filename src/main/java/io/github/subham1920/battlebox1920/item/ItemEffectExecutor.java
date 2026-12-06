@@ -1,0 +1,141 @@
+package io.github.subham1920.battlebox1920.item;
+
+import io.papermc.paper.registry.RegistryAccess;
+import io.papermc.paper.registry.RegistryKey;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
+import org.bukkit.World;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.damage.DamageSource;
+import org.bukkit.damage.DamageType;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+import org.bukkit.potion.PotionEffectTypeCategory;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * Shared runtime executor applying Spark, Orb, and Timed Orb effects with vanilla particles/sounds.
+ */
+public final class ItemEffectExecutor {
+
+    private ItemEffectExecutor() {
+    }
+
+    public static void applySingleTarget(
+            @NotNull CustomItemDefinition def,
+            @NotNull LivingEntity target,
+            @Nullable UUID sourceUuid,
+            @Nullable Entity directCausingEntity
+    ) {
+        Objects.requireNonNull(def, "def");
+        Objects.requireNonNull(target, "target");
+
+        switch (def.effectKind()) {
+            case POTION_EFFECT -> {
+                PotionEffectType effectType = resolvePotionEffectType(def.effectKey());
+                if (effectType != null) {
+                    target.addPotionEffect(new PotionEffect(effectType, Math.max(1, def.durationTicks()), Math.max(0, def.amplifier())));
+                }
+            }
+            case INSTANT_DAMAGE -> {
+                Entity causer = sourceUuid != null ? Bukkit.getEntity(sourceUuid) : directCausingEntity;
+                DamageSource.Builder builder = DamageSource.builder(DamageType.MAGIC);
+                if (directCausingEntity != null) {
+                    builder.withDirectEntity(directCausingEntity);
+                }
+                if (causer != null) {
+                    builder.withCausingEntity(causer);
+                } else if (directCausingEntity != null) {
+                    builder.withCausingEntity(directCausingEntity);
+                }
+                target.damage(def.directAmount(), builder.build());
+            }
+            case INSTANT_HEAL -> {
+                AttributeInstance maxAttr = target.getAttribute(Attribute.MAX_HEALTH);
+                double maxHealth = maxAttr != null ? maxAttr.getValue() : 20.0;
+                double nextHealth = Math.min(maxHealth, target.getHealth() + def.directAmount());
+                target.setHealth(nextHealth);
+            }
+            case CLEANSE_NEGATIVE -> {
+                for (PotionEffect active : ListCopyHelper.copy(target.getActivePotionEffects())) {
+                    if (active.getType().getCategory() == PotionEffectTypeCategory.HARMFUL) {
+                        target.removePotionEffect(active.getType());
+                    }
+                }
+            }
+        }
+    }
+
+    public static void triggerAreaOfEffect(
+            @NotNull CustomItemDefinition def,
+            @NotNull Location center,
+            @Nullable UUID sourceUuid,
+            @Nullable Entity directSource,
+            @NotNull CombatContext combatContext
+    ) {
+        World world = center.getWorld();
+        if (world == null) {
+            return;
+        }
+        double radius = Math.max(0.5, def.radius());
+        for (Entity nearby : world.getNearbyEntities(center, radius, radius, radius)) {
+            if (!(nearby instanceof LivingEntity living)) {
+                continue;
+            }
+            if (living.getLocation().distanceSquared(center) > radius * radius) {
+                continue;
+            }
+            if (!combatContext.canAffect(sourceUuid, living, def.targetFilter())) {
+                continue;
+            }
+            applySingleTarget(def, living, sourceUuid, directSource);
+        }
+
+        spawnBurstVisuals(def, center);
+    }
+
+    public static void spawnBurstVisuals(@NotNull CustomItemDefinition def, @NotNull Location center) {
+        World world = center.getWorld();
+        if (world == null) {
+            return;
+        }
+        Particle.DustOptions dust = new Particle.DustOptions(def.particleColor(), 1.3f);
+        double spread = def.radius() > 0 ? Math.max(0.6, def.radius() * 0.45) : 0.45;
+        int count = def.radius() > 0 ? 36 : 18;
+        world.spawnParticle(Particle.DUST, center.clone().add(0, 0.4, 0), count, spread, 0.35, spread, 0, dust);
+
+        if (def.type() == CustomItemType.SPARK) {
+            Sound sound = def.offensiveLeftClick() ? Sound.ENTITY_PHANTOM_BITE : Sound.ENTITY_EXPERIENCE_ORB_PICKUP;
+            world.playSound(center, sound, 1.0f, 1.35f);
+        } else if (def.type() == CustomItemType.ORB) {
+            world.playSound(center, Sound.ENTITY_SPLASH_POTION_BREAK, 1.0f, 1.05f);
+        } else {
+            world.playSound(center, Sound.ENTITY_GENERIC_EXPLODE, 0.85f, 1.4f);
+        }
+    }
+
+    private static @Nullable PotionEffectType resolvePotionEffectType(@Nullable String key) {
+        if (key == null || key.isBlank()) {
+            return null;
+        }
+        return RegistryAccess.registryAccess()
+                .getRegistry(RegistryKey.MOB_EFFECT)
+                .get(NamespacedKey.minecraft(key));
+    }
+
+    private static final class ListCopyHelper {
+        private static java.util.List<PotionEffect> copy(java.util.Collection<PotionEffect> effects) {
+            return java.util.List.copyOf(effects);
+        }
+    }
+}

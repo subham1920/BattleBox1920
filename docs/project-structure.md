@@ -40,6 +40,27 @@ BattleBox1920/
 │   │   │   │   ├── GameModeType.java
 │   │   │   │   ├── ServerMode.java
 │   │   │   │   └── StorageType.java
+│   │   │   ├── item/
+│   │   │   │   ├── CombatContext.java
+│   │   │   │   ├── CustomItemDefinition.java
+│   │   │   │   ├── CustomItemFactory.java
+│   │   │   │   ├── CustomItemListener.java
+│   │   │   │   ├── CustomItemRegistry.java
+│   │   │   │   ├── CustomItemType.java
+│   │   │   │   ├── ItemEffectExecutor.java
+│   │   │   │   ├── ItemEffectKind.java
+│   │   │   │   ├── TargetFilter.java
+│   │   │   │   └── TimedOrbManager.java
+│   │   │   ├── kit/
+│   │   │   │   ├── BaseLoadoutConfig.java
+│   │   │   │   ├── KitDefinition.java
+│   │   │   │   ├── KitGuiListener.java
+│   │   │   │   ├── KitItemEntry.java
+│   │   │   │   ├── KitLoadoutApplier.java
+│   │   │   │   ├── KitManager.java
+│   │   │   │   ├── KitRepository.java
+│   │   │   │   ├── KitSelectionTracker.java
+│   │   │   │   └── KitSelectorGui.java
 │   │   │   ├── setup/
 │   │   │   │   ├── ArenaSettingsDialog.java # Paper 26.1 native Dialog forms
 │   │   │   │   ├── SetupMessages.java
@@ -64,14 +85,19 @@ BattleBox1920/
 │   │   │       ├── StatsRepository.java
 │   │   │       └── StorageManager.java    # Plugin lifecycle wrapper
 │   │   └── resources/
-│   │       ├── config.yml                 # Default configuration
-│   │       └── paper-plugin.yml           # Paper plugin manifest (folia-supported: true)
+│   │   │       ├── config.yml                 # Default configuration
+│   │   │       ├── kits.yml                   # Base loadout & 5 default MCCI kits
+│   │   │       └── paper-plugin.yml           # Paper plugin manifest (folia-supported: true)
 │   └── test/
 │       └── java/io/github/subham1920/battlebox1920/
 │           ├── arena/
 │           │   ├── ArenaDefinitionTest.java
 │           │   └── ArenaRepositoryTest.java
 │           ├── config/ConfigLoaderTest.java
+│           ├── item/CustomItemRegistryTest.java
+│           ├── kit/
+│           │   ├── KitRepositoryTest.java
+│           │   └── KitSelectionTrackerTest.java
 │           └── storage/SqlStatsRepositoryTest.java
 ├── ARCHITECTURE.md                 # Strict architecture & coding contract
 ├── build.gradle.kts                # Gradle Kotlin DSL build (Shadow + Run-Paper + JUnit 5)
@@ -84,8 +110,6 @@ BattleBox1920/
 ## Planned Package Expansion
 Subsequent milestones will populate the remaining contracted packages under `io.github.subham1920.battlebox1920`:
 - `game/` — `MatchManager`, `RoundRobinMatch`, `StandaloneMatch`, round loop, kill/capture scoring, spectator handling.
-- `kit/` — Default kits, YAML kit loader, `KitSelectionMenu`, and per-round cooldown/inventory reset.
-- `item/` — PDC-backed `SparkItem`, `OrbItem`, `TimedOrbItem`, and projectile/region handlers.
 - `ui/` — MiniMessage formatter, match sidebar/scoreboard, boss bar timer, and result summaries.
 - `integration/` — PlaceholderAPI expansion and AdvancedSlimePaper/Purpur bridge.
 - `api/` — Public interfaces and Paper `Event` classes.

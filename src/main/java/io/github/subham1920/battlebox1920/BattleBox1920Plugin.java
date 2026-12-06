@@ -9,6 +9,15 @@ import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
 import io.github.subham1920.battlebox1920.config.ConfigLoader;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.core.PlatformSupport;
+import io.github.subham1920.battlebox1920.item.CombatContext;
+import io.github.subham1920.battlebox1920.item.CustomItemFactory;
+import io.github.subham1920.battlebox1920.item.CustomItemListener;
+import io.github.subham1920.battlebox1920.item.CustomItemRegistry;
+import io.github.subham1920.battlebox1920.item.TimedOrbManager;
+import io.github.subham1920.battlebox1920.kit.KitGuiListener;
+import io.github.subham1920.battlebox1920.kit.KitLoadoutApplier;
+import io.github.subham1920.battlebox1920.kit.KitManager;
+import io.github.subham1920.battlebox1920.kit.KitRepository;
 import io.github.subham1920.battlebox1920.setup.SetupSessionListener;
 import io.github.subham1920.battlebox1920.setup.SetupSessionManager;
 import io.github.subham1920.battlebox1920.setup.gui.SetupGuiListener;
@@ -39,6 +48,11 @@ public final class BattleBox1920Plugin extends JavaPlugin {
     private ArenaManager arenaManager;
     private ArenaResetStrategy arenaResetStrategy;
     private SetupSessionManager setupSessionManager;
+    private CustomItemRegistry customItemRegistry;
+    private CustomItemFactory customItemFactory;
+    private TimedOrbManager timedOrbManager;
+    private KitManager kitManager;
+    private KitLoadoutApplier kitLoadoutApplier;
     private @Nullable Metrics metrics;
 
     @Override
@@ -73,12 +87,37 @@ public final class BattleBox1920Plugin extends JavaPlugin {
                 this::getBattleBoxConfig
         );
 
+        this.customItemRegistry = new CustomItemRegistry(this);
+        this.customItemFactory = new CustomItemFactory(customItemRegistry);
+        this.timedOrbManager = new TimedOrbManager(scheduler);
+
+        this.kitManager = new KitManager(
+                new KitRepository(customItemRegistry, getLogger()),
+                getDataPath().resolve("kits.yml"),
+                () -> getResource("kits.yml"),
+                getLogger()
+        );
+        this.kitManager.reload();
+        this.kitLoadoutApplier = new KitLoadoutApplier(this, customItemRegistry, customItemFactory);
+
         getServer().getPluginManager().registerEvents(new SetupGuiListener(), this);
         getServer().getPluginManager().registerEvents(new SetupSessionListener(setupSessionManager), this);
+        getServer().getPluginManager().registerEvents(
+                new CustomItemListener(customItemRegistry, customItemFactory, timedOrbManager, () -> CombatContext.DEFAULT),
+                this
+        );
+        getServer().getPluginManager().registerEvents(new KitGuiListener(kitLoadoutApplier), this);
 
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event ->
                 event.registrar().register(
-                        new BattleBoxCommand(this, arenaManager, setupSessionManager).buildNode(),
+                        new BattleBoxCommand(
+                                this,
+                                arenaManager,
+                                setupSessionManager,
+                                customItemRegistry,
+                                customItemFactory,
+                                kitManager
+                        ).buildNode(),
                         "BattleBox1920 administrative commands",
                         List.of("battlebox")
                 )
@@ -103,6 +142,9 @@ public final class BattleBox1920Plugin extends JavaPlugin {
     public void onDisable() {
         if (setupSessionManager != null) {
             setupSessionManager.exitAll();
+        }
+        if (timedOrbManager != null) {
+            timedOrbManager.cancelAll();
         }
         if (scheduler != null) {
             scheduler.cancelAll();
@@ -169,6 +211,41 @@ public final class BattleBox1920Plugin extends JavaPlugin {
             throw new IllegalStateException("SetupSessionManager accessed before plugin enable.");
         }
         return setupSessionManager;
+    }
+
+    public @NotNull CustomItemRegistry getCustomItemRegistry() {
+        if (customItemRegistry == null) {
+            throw new IllegalStateException("CustomItemRegistry accessed before plugin enable.");
+        }
+        return customItemRegistry;
+    }
+
+    public @NotNull CustomItemFactory getCustomItemFactory() {
+        if (customItemFactory == null) {
+            throw new IllegalStateException("CustomItemFactory accessed before plugin enable.");
+        }
+        return customItemFactory;
+    }
+
+    public @NotNull TimedOrbManager getTimedOrbManager() {
+        if (timedOrbManager == null) {
+            throw new IllegalStateException("TimedOrbManager accessed before plugin enable.");
+        }
+        return timedOrbManager;
+    }
+
+    public @NotNull KitManager getKitManager() {
+        if (kitManager == null) {
+            throw new IllegalStateException("KitManager accessed before plugin enable.");
+        }
+        return kitManager;
+    }
+
+    public @NotNull KitLoadoutApplier getKitLoadoutApplier() {
+        if (kitLoadoutApplier == null) {
+            throw new IllegalStateException("KitLoadoutApplier accessed before plugin enable.");
+        }
+        return kitLoadoutApplier;
     }
 
     private void initMetrics() {

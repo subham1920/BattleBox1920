@@ -40,8 +40,13 @@ Used by `ArenaSettingsDialog` for native client settings forms without chat prom
 
 ## 7. Paper Brigadier Commands (`LifecycleEvents.COMMANDS`)
 - `BattleBoxCommand` registers `/bb` (alias `/battlebox`) in `onEnable()` via `getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, ...)`.
-- Permission-gated (`battlebox1920.admin`) with dynamic `arenaId` suggestions from `ArenaManager`.
+- Permission-gated (`battlebox1920.admin`) with dynamic `arenaId` and custom `itemId` suggestions (`/bb setup`, `/bb giveitem`, `/bb reload`).
 
-## 8. Optional Soft Dependencies (Future Milestones)
+## 8. Paper ItemMeta, PDC & RegistryAccess (26.1–26.3 Compatibility)
+- Custom items and locked armor use `ItemMeta` (`setUnbreakable`, `setEnchantmentGlintOverride`, `LeatherArmorMeta`) and `PersistentDataContainer` keys rather than `DataComponentTypes` for cross-version binary compatibility across `26.1`–`26.3`.
+- Runtime enchantments and potion effect types are resolved lazily from `RegistryAccess.registryAccess()` (`RegistryKey.ENCHANTMENT` and `RegistryKey.MOB_EFFECT`), keeping data definitions unit-testable offline.
+- Timed orb markers use non-pickupable, glowing `ItemDisplay` entities + `DamageSource.builder(DamageType.MAGIC)` for proper thrower attribution.
+
+## 9. Optional Soft Dependencies (Future Milestones)
 - **AdvancedSlimePaper / Purpur Slime Adapter:** Optional `SLIME` `ArenaResetStrategy` detected via `Class.forName("com.infernalsuite.asp.api.AdvancedSlimePaperAPI")` at runtime (with automatic `IN_PLACE` fallback).
 - **PlaceholderAPI:** Optional `PlaceholderExpansion` exposing Battle Box player stats (wins, kills, captures, points) to external scoreboards/tabs.

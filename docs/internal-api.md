@@ -80,20 +80,40 @@ public interface StatsRepository {
 - `recordRoundResult` and `recordMatchResult` invalidate `LeaderboardCache` after atomic SQL upserts (`ON CONFLICT(uuid) DO UPDATE` for SQLite/PostgreSQL, `ON DUPLICATE KEY UPDATE` for MySQL/MariaDB).
 - Callers needing to apply loaded stats to players/entities must hop back via `FoliaScheduler#runForEntity` or `runGlobal`.
 
-## 3. `KitProvider`
-Supplies kits for the `kit-selection-seconds` phase and round starts.
+## 3. Custom Items (`io.github.subham1920.battlebox1920.item`)
+- `CustomItemDefinition`: Immutable definition covering `CustomItemType` (`SPARK`, `ORB`, `TIMED_ORB`), `ItemEffectKind` (`POTION_EFFECT`, `INSTANT_DAMAGE`, `INSTANT_HEAL`, `CLEANSE_NEGATIVE`), `TargetFilter` (`ALL`, `ALLIES_ONLY`, `ENEMIES_ONLY`), `radius`, `fuseTicks`, and `particleColor`.
+- `CustomItemRegistry` & `CustomItemFactory`: PDC-tagged `ItemStack` and `Snowball` creation/identification using `ItemMeta` + `PersistentDataContainer` (avoiding version-fragile `DataComponentTypes`).
+- `TimedOrbManager`: Tracks active timed orbs per arena ID on `FoliaScheduler#runAtLocationTimer`, rendering expanding dust rings + escalating note pitches and guaranteeing clean marker removal on `cancelAllForArena(arenaId)` / `cancelAll()`.
+- `CombatContext`: Decouples `ALLIES_ONLY` / `ENEMIES_ONLY` filtering from the match engine.
 
-```java
-public interface KitProvider {
-    @NotNull Collection<KitDefinition> allKits();
-    @NotNull Optional<KitDefinition> findKit(@NotNull String id);
-    @NotNull KitDefinition defaultKit();
-}
+## 4. Kit System (`io.github.subham1920.battlebox1920.kit`)
+- `KitManager` & `KitRepository`: Loads `kits.yml` (`base-loadout` + custom/default kits: `healer`, `sharpshooter`, `gadgeteer`, `flanker`, `scrapper`) and validates custom item references against `CustomItemRegistry`.
+- `KitSelectionTracker`: Thread-safe per-team tracker enforcing 1-player-per-kit-per-team exclusivity (`selectKit`, `assignDefaultUnclaimedKit`).
+- `KitSelectorGui`: Custom `InventoryHolder` GUI displaying real-time availability and refreshing open teammate menus on selection.
+- `KitLoadoutApplier`: Equips PDC-locked team leather armor, base melee weapon, center-breaking tool matched to `CenterMaterialType` (`IRON_PICKAXE` Efficiency II for `CONCRETE`, `SHEARS` Efficiency II for `WOOL`), `64x` team center blocks, and kit items.
+
+### `kits.yml` Schema
+```yaml
+base-loadout:
+  melee-weapon: STONE_SWORD
+  center-blocks-amount: 64
+  tool-efficiency-level: 2
+  unbreakable: true
+kits:
+  healer:
+    display-name: "<green><bold>Healer</bold></green>"
+    description: "<gray>...</gray>"
+    icon: GOLDEN_APPLE
+    items:
+      - material: WOODEN_AXE
+        amount: 1
+        enchantments:
+          knockback: 1
+      - custom-item: ORB_REGEN
+        amount: 2
 ```
 
-- Kits specify vanilla armor, weapons, center-breaking tool (pickaxe for `CONCRETE`, shears for `WOOL` or map override), and Battle Box special items (`Spark`, `Orb`, `TimedOrb`).
-
-## 4. Planned Bukkit/Paper Events
+## 5. Planned Bukkit/Paper Events
 All custom events live in `io.github.subham1920.battlebox1920.api.event` and are dispatched on the owning region/global thread:
 - `MatchStartEvent` — Fired when a `ROUND_ROBIN_4X4` or `STANDALONE_4V4` match transitions from lobby/queue to active play.
 - `RoundStartEvent` — Fired at the beginning of each round (after kit selection or countdown).

@@ -1,0 +1,89 @@
+# BattleBox1920 Kit Configuration
+# Edit existing kits or add custom kits under the 'kits' section.
+
+base-loadout:
+  melee-weapon: STONE_SWORD
+  center-blocks-amount: 64
+  tool-efficiency-level: 2
+  unbreakable: true
+
+kits:
+  healer:
+    display-name: "<green><bold>Healer</bold></green>"
+    description: "<gray>Sustain and cleanse your team in fights.</gray>"
+    icon: GOLDEN_APPLE
+    items:
+      - material: WOODEN_AXE
+        amount: 1
+        enchantments:
+          knockback: 1
+      - custom-item: ORB_REGEN
+        amount: 2
+      - custom-item: SPARK_INVISIBILITY
+        amount: 1
+      - custom-item: ORB_CLEANSING
+        amount: 1
+
+  sharpshooter:
+    display-name: "<aqua><bold>Sharpshooter</bold></aqua>"
+    description: "<gray>Long-range pressure with Quick Charge crossbow.</gray>"
+    icon: CROSSBOW
+    items:
+      - material: CROSSBOW
+        amount: 1
+        enchantments:
+          quick_charge: 1
+      - material: ARROW
+        amount: 12
+      - custom-item: ORB_HOVERING
+        amount: 1
+      - custom-item: SPARK_REGEN
+        amount: 1
+
+  gadgeteer:
+    display-name: "<gold><bold>Gadgeteer</bold></gold>"
+    description: "<gray>Area denial with cobwebs and timed orbs.</gray>"
+    icon: COBWEB
+    items:
+      - material: BOW
+        amount: 1
+      - material: ARROW
+        amount: 6
+      - material: COBWEB
+        amount: 4
+      - custom-item: TIMED_ORB_HARMING
+        amount: 1
+      - custom-item: QUICK_TIMED_ORB_BLINDNESS
+        amount: 1
+
+  flanker:
+    display-name: "<light_purple><bold>Flanker</bold></light_purple>"
+    description: "<gray>High-speed bursts, invisibility, and ambush damage.</gray>"
+    icon: FEATHER
+    items:
+      - material: BOW
+        amount: 1
+      - material: ARROW
+        amount: 6
+      - custom-item: SPARK_SPEED
+        amount: 3
+      - custom-item: SPARK_INVISIBILITY
+        amount: 1
+      - custom-item: TIMED_ORB_HARMING
+        amount: 1
+
+  scrapper:
+    display-name: "<red><bold>Scrapper</bold></red>"
+    description: "<gray>Aggressive close-quarters Multishot skirmisher.</gray>"
+    icon: IRON_SWORD
+    items:
+      - material: CROSSBOW
+        amount: 1
+        enchantments:
+          multishot: 1
+      - material: ARROW
+        amount: 6
+      - custom-item: SPARK_REGEN
+        amount: 1
+      - custom-item: QUICK_TIMED_ORB_BLINDNESS
+        amount: 1
