@@ -51,3 +51,56 @@ jobs:
           modrinth-id: ${{ secrets.MODRINTH_ID }}
           modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
           changelog-file: CHANGELOG.md
+
+      - name: Publish to PaperMC Hangar
+        env:
+          HANGAR_API_TOKEN: ${{ secrets.HANGAR_API_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || github.event.inputs.version || '0.1.0-SNAPSHOT' }}
+        run: |
+          python3 - <<'PY'
+          import glob, json, os, subprocess, tempfile
+
+          api_key = os.environ.get("HANGAR_API_TOKEN", "").strip()
+          if not api_key:
+              print("HANGAR_API_TOKEN not configured; skipping PaperMC Hangar publish.")
+              raise SystemExit(0)
+
+          jars = sorted(glob.glob("build/libs/BattleBox1920-*.jar"))
+          if not jars:
+              raise SystemExit("No built JAR found in build/libs/")
+          jar_path = jars[0]
+          raw_ver = os.environ.get("RELEASE_TAG", "").lstrip("v").strip() or "0.1.0-SNAPSHOT"
+
+          with open("CHANGELOG.md", "r", encoding="utf-8") as f:
+              changelog = f.read()
+
+          auth = json.loads(subprocess.check_output([
+              "curl", "-fsS", "-X", "POST",
+              "-H", "User-Agent: subham1920/BattleBox1920/1.0.0",
+              f"https://hangar.papermc.io/api/v1/authenticate?apiKey={api_key}"
+          ], text=True))
+          jwt = auth["token"]
+
+          payload = {
+              "version": raw_ver,
+              "channel": "Release",
+              "description": changelog,
+              "files": [{"platforms": ["PAPER"], "externalUrl": None}],
+              "platformDependencies": {"PAPER": ["26.1", "26.1.1", "26.1.2", "26.2", "26.3"]},
+              "pluginDependencies": {"PAPER": []}
+          }
+          with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as tmp:
+              json.dump(payload, tmp)
+              tmp_path = tmp.name
+          try:
+              subprocess.run([
+                  "curl", "-fsS", "-X", "POST",
+                  "-H", f"Authorization: HangarAuth {jwt}",
+                  "-H", "User-Agent: subham1920/BattleBox1920/1.0.0",
+                  "-F", f"versionUpload=<{tmp_path};type=application/json",
+                  "-F", f"files=@{jar_path};type=application/java-archive",
+                  "https://hangar.papermc.io/api/v1/projects/Subham1920/BattleBox1920/upload"
+              ], check=True)
+          finally:
+              os.unlink(tmp_path)
+          PY
