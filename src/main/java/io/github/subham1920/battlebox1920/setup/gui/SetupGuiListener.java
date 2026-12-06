@@ -1,0 +1,27 @@
+package io.github.subham1920.battlebox1920.setup.gui;
+
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.jetbrains.annotations.NotNull;
+
+/**
+ * Routes clicks inside custom {@link SetupMenuHolder} inventories without relying on titles.
+ */
+public final class SetupGuiListener implements Listener {
+
+    @EventHandler
+    public void onInventoryClick(@NotNull InventoryClickEvent event) {
+        if (!(event.getInventory().getHolder() instanceof SetupMenuHolder holder)) {
+            return;
+        }
+        event.setCancelled(true);
+        if (event.getClickedInventory() != event.getInventory()) {
+            return;
+        }
+        if (event.getWhoClicked() instanceof Player player) {
+            holder.handleClick(event, player);
+        }
+    }
+}

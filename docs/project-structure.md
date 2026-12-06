@@ -15,6 +15,23 @@ BattleBox1920/
 │   │   │   ├── core/
 │   │   │   │   ├── FoliaScheduler.java    # Global/Region/Entity/Async scheduler facade
 │   │   │   │   └── PlatformSupport.java   # Folia & ServerBuildInfo detection
+│   │   │   ├── arena/
+│   │   │   │   ├── ArenaDefinition.java
+│   │   │   │   ├── ArenaManager.java
+│   │   │   │   ├── ArenaRepository.java
+│   │   │   │   ├── ArenaValidationResult.java
+│   │   │   │   ├── BlockPos.java
+│   │   │   │   ├── CuboidRegion.java
+│   │   │   │   ├── SpawnPoint.java
+│   │   │   │   ├── TeamArenaData.java
+│   │   │   │   ├── TeamColor.java
+│   │   │   │   └── reset/
+│   │   │   │       ├── ArenaResetStrategy.java
+│   │   │   │       ├── ArenaResetStrategyFactory.java
+│   │   │   │       ├── InPlaceArenaResetStrategy.java
+│   │   │   │       └── SlimeArenaResetStrategy.java
+│   │   │   ├── command/
+│   │   │   │   └── BattleBoxCommand.java  # Brigadier /bb (/battlebox) admin command
 │   │   │   ├── config/
 │   │   │   │   ├── ArenaResetStrategyType.java
 │   │   │   │   ├── BattleBoxConfig.java   # Typed immutable config record
@@ -23,6 +40,19 @@ BattleBox1920/
 │   │   │   │   ├── GameModeType.java
 │   │   │   │   ├── ServerMode.java
 │   │   │   │   └── StorageType.java
+│   │   │   ├── setup/
+│   │   │   │   ├── ArenaSettingsDialog.java # Paper 26.1 native Dialog forms
+│   │   │   │   ├── SetupMessages.java
+│   │   │   │   ├── SetupSession.java
+│   │   │   │   ├── SetupSessionListener.java
+│   │   │   │   ├── SetupSessionManager.java # PDC hotbar tools & EntityScheduler previews
+│   │   │   │   ├── SetupToolType.java
+│   │   │   │   └── gui/
+│   │   │   │       ├── ArenaChecklistGui.java
+│   │   │   │       ├── ArenaDashboardGui.java
+│   │   │   │       ├── DeleteConfirmGui.java
+│   │   │   │       ├── SetupGuiListener.java
+│   │   │   │       └── SetupMenuHolder.java
 │   │   │   └── storage/
 │   │   │       ├── LeaderboardCache.java  # TTL cache for top-N & player ranks
 │   │   │       ├── LeaderboardEntry.java
@@ -38,6 +68,9 @@ BattleBox1920/
 │   │       └── paper-plugin.yml           # Paper plugin manifest (folia-supported: true)
 │   └── test/
 │       └── java/io/github/subham1920/battlebox1920/
+│           ├── arena/
+│           │   ├── ArenaDefinitionTest.java
+│           │   └── ArenaRepositoryTest.java
 │           ├── config/ConfigLoaderTest.java
 │           └── storage/SqlStatsRepositoryTest.java
 ├── ARCHITECTURE.md                 # Strict architecture & coding contract
@@ -50,11 +83,9 @@ BattleBox1920/
 
 ## Planned Package Expansion
 Subsequent milestones will populate the remaining contracted packages under `io.github.subham1920.battlebox1920`:
-- `arena/` — Map schematic/bounds registry, capture zone tracking, and `InPlaceArenaResetStrategy` / `SlimeArenaResetStrategy`.
 - `game/` — `MatchManager`, `RoundRobinMatch`, `StandaloneMatch`, round loop, kill/capture scoring, spectator handling.
 - `kit/` — Default kits, YAML kit loader, `KitSelectionMenu`, and per-round cooldown/inventory reset.
 - `item/` — PDC-backed `SparkItem`, `OrbItem`, `TimedOrbItem`, and projectile/region handlers.
-- `command/` — Brigadier `/battlebox` (`/bb`) command tree.
 - `ui/` — MiniMessage formatter, match sidebar/scoreboard, boss bar timer, and result summaries.
 - `integration/` — PlaceholderAPI expansion and AdvancedSlimePaper/Purpur bridge.
 - `api/` — Public interfaces and Paper `Event` classes.

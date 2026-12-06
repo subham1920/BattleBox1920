@@ -32,6 +32,16 @@ Resolved at startup from `MavenLibraryResolver.MAVEN_CENTRAL_DEFAULT_MIRROR` (`c
 - `org.mariadb.jdbc:mariadb-java-client:4.0.0` — MariaDB JDBC driver.
 - `org.postgresql:postgresql:42.7.15` — PostgreSQL JDBC driver.
 
-## 6. Optional Soft Dependencies (Future Milestones)
-- **AdvancedSlimePaper / Purpur Slime Adapter:** Optional `SLIME` `ArenaResetStrategy` loaded reflectively or via isolated adapter package only if present on the server classpath.
+## 6. Paper 26.1 Native Dialog API (`io.papermc.paper.dialog`)
+Used by `ArenaSettingsDialog` for native client settings forms without chat prompts:
+- Built via `Dialog.create(factory -> factory.empty().base(DialogBase...).type(DialogType.confirmation(...)))`.
+- Inputs: `DialogInput.text`, `DialogInput.singleOption` (`SingleOptionDialogInput.OptionEntry`), `DialogInput.numberRange`, and `DialogInput.bool`.
+- Submissions use `DialogAction.customClick((DialogResponseView response, Audience viewer) -> ..., ClickCallback.Options.builder().uses(1).build())` and are shown via `Player#showDialog(DialogLike)`.
+
+## 7. Paper Brigadier Commands (`LifecycleEvents.COMMANDS`)
+- `BattleBoxCommand` registers `/bb` (alias `/battlebox`) in `onEnable()` via `getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, ...)`.
+- Permission-gated (`battlebox1920.admin`) with dynamic `arenaId` suggestions from `ArenaManager`.
+
+## 8. Optional Soft Dependencies (Future Milestones)
+- **AdvancedSlimePaper / Purpur Slime Adapter:** Optional `SLIME` `ArenaResetStrategy` detected via `Class.forName("com.infernalsuite.asp.api.AdvancedSlimePaperAPI")` at runtime (with automatic `IN_PLACE` fallback).
 - **PlaceholderAPI:** Optional `PlaceholderExpansion` exposing Battle Box player stats (wins, kills, captures, points) to external scoreboards/tabs.

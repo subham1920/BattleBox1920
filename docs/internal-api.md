@@ -2,20 +2,48 @@
 
 This document defines the internal extension points and public API contracts planned under `io.github.subham1920.battlebox1920.api` and implemented across feature modules.
 
-## 1. `ArenaResetStrategy`
-Responsible for restoring an arena's mutable region (center capture blocks, placed/broken blocks, dropped items, lingering entities) between rounds and matches.
+## 1. `ArenaResetStrategy` (`io.github.subham1920.battlebox1920.arena.reset`)
+Responsible for restoring an arena's mutable regions (center capture blocks, team gates, player-placed/broken blocks, dropped items, and projectiles) between rounds and matches.
 
 ```java
 public interface ArenaResetStrategy {
     @NotNull String id();
-    @NotNull CompletableFuture<Void> captureBaseline(@NotNull ArenaBounds bounds);
-    @NotNull CompletableFuture<Void> reset(@NotNull ArenaBounds bounds);
+    @NotNull CompletableFuture<Void> captureBaseline(@NotNull ArenaDefinition arena);
+    void recordBlockChange(@NotNull Location location, @NotNull BlockData originalData);
+    @NotNull CompletableFuture<Void> resetArena(@NotNull ArenaDefinition arena);
 }
 ```
 
-### Implementations
-- `InPlaceArenaResetStrategy` (`IN_PLACE`): Captures block-data snapshots and restores changed blocks via `FoliaScheduler#runAtChunk` / `runAtLocation` on the owning region thread. Works on Paper, Purpur, and Folia without extra plugins.
-- `SlimeArenaResetStrategy` (`SLIME`): Optional adapter for AdvancedSlimePaper/Purpur template worlds; registered only when the Slime API is detected at runtime.
+### Implementations & Factory
+- `InPlaceArenaResetStrategy` (`IN_PLACE`): Captures `BlockData` snapshots for center and gate regions, records runtime block changes, restores blocks, and removes `Item`/`Projectile` entities inside `arenaBounds` strictly via `FoliaScheduler#runAtChunk` on the owning region thread.
+- `SlimeArenaResetStrategy` (`SLIME`): Optional runtime-detected adapter checking `com.infernalsuite.asp.api.AdvancedSlimePaperAPI` without build-time snapshot dependencies; logs a clear warning and falls back to `InPlaceArenaResetStrategy` when absent.
+- `ArenaResetStrategyFactory`: Instantiates the active strategy from `config.yml`'s `arena-reset.strategy`.
+
+### Arena YAML Schema (`plugins/BattleBox1920/arenas/<id>.yml`)
+```yaml
+id: example_arena
+display-name: Example Arena
+world: world
+enabled: true
+game-mode: ROUND_ROBIN_4X4 # or STANDALONE_4V4
+center-material: CONCRETE  # or WOOL
+round-duration-seconds: 60
+kit-selection-seconds: 15
+lobby-spawn: { x: 0.5, y: 65.0, z: 0.5, yaw: 0.0, pitch: 0.0 }
+spectator-spawn: { x: 0.5, y: 78.0, z: 0.5, yaw: 0.0, pitch: 45.0 }
+arena-bounds:
+  min: { x: -30, y: 50, z: -30 }
+  max: { x: 30, y: 90, z: 30 }
+center-region:
+  min: { x: -1, y: 64, z: -1 }
+  max: { x: 1, y: 64, z: 1 }
+teams:
+  red:
+    spawn: { x: -18.5, y: 65.0, z: 0.5, yaw: -90.0, pitch: 0.0 }
+    gate:
+      min: { x: -15, y: 65, z: -2 }
+      max: { x: -15, y: 68, z: 2 }
+```
 
 ## 2. `StatsRepository` (`io.github.subham1920.battlebox1920.storage`)
 Asynchronous persistence contract backed by HikariCP (`SQLITE`, `MYSQL`, `MARIADB`, `POSTGRESQL`) and a dedicated bounded async executor (`SqlStatsRepository` + `LeaderboardCache` with 30s default TTL).

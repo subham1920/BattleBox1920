@@ -1,15 +1,26 @@
 package io.github.subham1920.battlebox1920;
 
+import io.github.subham1920.battlebox1920.arena.ArenaManager;
+import io.github.subham1920.battlebox1920.arena.ArenaRepository;
+import io.github.subham1920.battlebox1920.arena.reset.ArenaResetStrategy;
+import io.github.subham1920.battlebox1920.arena.reset.ArenaResetStrategyFactory;
+import io.github.subham1920.battlebox1920.command.BattleBoxCommand;
 import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
 import io.github.subham1920.battlebox1920.config.ConfigLoader;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.core.PlatformSupport;
+import io.github.subham1920.battlebox1920.setup.SetupSessionListener;
+import io.github.subham1920.battlebox1920.setup.SetupSessionManager;
+import io.github.subham1920.battlebox1920.setup.gui.SetupGuiListener;
 import io.github.subham1920.battlebox1920.storage.StatsRepository;
 import io.github.subham1920.battlebox1920.storage.StorageManager;
+import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import org.bstats.bukkit.Metrics;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
 
 /**
  * Main Paper/Folia plugin entrypoint for BattleBox1920.
@@ -25,9 +36,13 @@ public final class BattleBox1920Plugin extends JavaPlugin {
     private FoliaScheduler scheduler;
     private BattleBoxConfig battleBoxConfig;
     private StorageManager storageManager;
+    private ArenaManager arenaManager;
+    private ArenaResetStrategy arenaResetStrategy;
+    private SetupSessionManager setupSessionManager;
     private @Nullable Metrics metrics;
 
     @Override
+    @SuppressWarnings("UnstableApiUsage")
     public void onEnable() {
         saveDefaultConfig();
         reloadPluginConfig();
@@ -39,6 +54,35 @@ public final class BattleBox1920Plugin extends JavaPlugin {
                 getLogger()
         );
         this.storageManager.start();
+
+        this.arenaManager = new ArenaManager(
+                new ArenaRepository(getDataPath().resolve("arenas"), getLogger()),
+                getLogger()
+        );
+        this.arenaManager.reloadAll();
+
+        this.arenaResetStrategy = ArenaResetStrategyFactory.create(
+                battleBoxConfig.arenaReset().strategy(),
+                scheduler,
+                getLogger()
+        );
+        this.setupSessionManager = new SetupSessionManager(
+                this,
+                arenaManager,
+                scheduler,
+                this::getBattleBoxConfig
+        );
+
+        getServer().getPluginManager().registerEvents(new SetupGuiListener(), this);
+        getServer().getPluginManager().registerEvents(new SetupSessionListener(setupSessionManager), this);
+
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event ->
+                event.registrar().register(
+                        new BattleBoxCommand(this, arenaManager, setupSessionManager).buildNode(),
+                        "BattleBox1920 administrative commands",
+                        List.of("battlebox")
+                )
+        );
 
         initMetrics();
 
@@ -57,6 +101,9 @@ public final class BattleBox1920Plugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (setupSessionManager != null) {
+            setupSessionManager.exitAll();
+        }
         if (scheduler != null) {
             scheduler.cancelAll();
         }
@@ -101,6 +148,27 @@ public final class BattleBox1920Plugin extends JavaPlugin {
 
     public @NotNull StatsRepository getStatsRepository() {
         return getStorageManager().getRepository();
+    }
+
+    public @NotNull ArenaManager getArenaManager() {
+        if (arenaManager == null) {
+            throw new IllegalStateException("ArenaManager accessed before plugin enable.");
+        }
+        return arenaManager;
+    }
+
+    public @NotNull ArenaResetStrategy getArenaResetStrategy() {
+        if (arenaResetStrategy == null) {
+            throw new IllegalStateException("ArenaResetStrategy accessed before plugin enable.");
+        }
+        return arenaResetStrategy;
+    }
+
+    public @NotNull SetupSessionManager getSetupSessionManager() {
+        if (setupSessionManager == null) {
+            throw new IllegalStateException("SetupSessionManager accessed before plugin enable.");
+        }
+        return setupSessionManager;
     }
 
     private void initMetrics() {
