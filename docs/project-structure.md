@@ -15,20 +15,31 @@ BattleBox1920/
 │   │   │   ├── core/
 │   │   │   │   ├── FoliaScheduler.java    # Global/Region/Entity/Async scheduler facade
 │   │   │   │   └── PlatformSupport.java   # Folia & ServerBuildInfo detection
-│   │   │   └── config/
-│   │   │       ├── ArenaResetStrategyType.java
-│   │   │       ├── BattleBoxConfig.java   # Typed immutable config record
-│   │   │       ├── CenterMaterialType.java
-│   │   │       ├── ConfigLoader.java      # YAML -> BattleBoxConfig parser & validator
-│   │   │       ├── GameModeType.java
-│   │   │       ├── ServerMode.java
-│   │   │       └── StorageType.java
+│   │   │   ├── config/
+│   │   │   │   ├── ArenaResetStrategyType.java
+│   │   │   │   ├── BattleBoxConfig.java   # Typed immutable config record
+│   │   │   │   ├── CenterMaterialType.java
+│   │   │   │   ├── ConfigLoader.java      # YAML -> BattleBoxConfig parser & validator
+│   │   │   │   ├── GameModeType.java
+│   │   │   │   ├── ServerMode.java
+│   │   │   │   └── StorageType.java
+│   │   │   └── storage/
+│   │   │       ├── LeaderboardCache.java  # TTL cache for top-N & player ranks
+│   │   │       ├── LeaderboardEntry.java
+│   │   │       ├── LeaderboardMetric.java
+│   │   │       ├── PlayerStats.java
+│   │   │       ├── RoundOutcome.java
+│   │   │       ├── SqlDialect.java        # SQLITE, MYSQL, MARIADB, POSTGRESQL strategies
+│   │   │       ├── SqlStatsRepository.java # HikariCP + bounded async executor
+│   │   │       ├── StatsRepository.java
+│   │   │       └── StorageManager.java    # Plugin lifecycle wrapper
 │   │   └── resources/
 │   │       ├── config.yml                 # Default configuration
 │   │       └── paper-plugin.yml           # Paper plugin manifest (folia-supported: true)
 │   └── test/
 │       └── java/io/github/subham1920/battlebox1920/
-│           └── config/ConfigLoaderTest.java
+│           ├── config/ConfigLoaderTest.java
+│           └── storage/SqlStatsRepositoryTest.java
 ├── ARCHITECTURE.md                 # Strict architecture & coding contract
 ├── build.gradle.kts                # Gradle Kotlin DSL build (Shadow + Run-Paper + JUnit 5)
 ├── gradle.properties
@@ -43,7 +54,6 @@ Subsequent milestones will populate the remaining contracted packages under `io.
 - `game/` — `MatchManager`, `RoundRobinMatch`, `StandaloneMatch`, round loop, kill/capture scoring, spectator handling.
 - `kit/` — Default kits, YAML kit loader, `KitSelectionMenu`, and per-round cooldown/inventory reset.
 - `item/` — PDC-backed `SparkItem`, `OrbItem`, `TimedOrbItem`, and projectile/region handlers.
-- `storage/` — `HikariDataSourceFactory`, schema migrations, and `SqlStatsRepository`.
 - `command/` — Brigadier `/battlebox` (`/bb`) command tree.
 - `ui/` — MiniMessage formatter, match sidebar/scoreboard, boss bar timer, and result summaries.
 - `integration/` — PlaceholderAPI expansion and AdvancedSlimePaper/Purpur bridge.

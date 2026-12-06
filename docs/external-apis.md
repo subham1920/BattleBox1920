@@ -24,6 +24,14 @@ Bundled with Paper API (`net.kyori.adventure.*`):
 - Shaded via `com.gradleup.shadow` and relocated to `io.github.subham1920.battlebox1920.libs.bstats`.
 - Guarded in `BattleBox1920Plugin` behind `bstats-enabled: true` and `BSTATS_PLUGIN_ID > 0` (`0` placeholder until registered on bstats.org).
 
-## 5. Optional Soft Dependencies (Future Milestones)
+## 5. Runtime-Loaded Storage Libraries (`BattleBox1920Loader`)
+Resolved at startup from `MavenLibraryResolver.MAVEN_CENTRAL_DEFAULT_MIRROR` (`compileOnly` in Gradle so the shaded JAR stays thin):
+- `com.zaxxer:HikariCP:7.1.0` — JDBC connection pooling (pool size `1` with WAL + `busy_timeout=5000` for SQLite; configurable pool size for remote DBs).
+- `org.xerial:sqlite-jdbc:3.54.1.0` — Local file database (`<dataFolder>/battlebox1920.db`).
+- `com.mysql:mysql-connector-j:26.10.0` (excluding `com.google.protobuf:protobuf-java`) — MySQL JDBC driver.
+- `org.mariadb.jdbc:mariadb-java-client:4.0.0` — MariaDB JDBC driver.
+- `org.postgresql:postgresql:42.7.15` — PostgreSQL JDBC driver.
+
+## 6. Optional Soft Dependencies (Future Milestones)
 - **AdvancedSlimePaper / Purpur Slime Adapter:** Optional `SLIME` `ArenaResetStrategy` loaded reflectively or via isolated adapter package only if present on the server classpath.
 - **PlaceholderAPI:** Optional `PlaceholderExpansion` exposing Battle Box player stats (wins, kills, captures, points) to external scoreboards/tabs.

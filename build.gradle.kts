@@ -19,9 +19,19 @@ repositories {
 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:26.1.1.build.+")
+    compileOnly("com.zaxxer:HikariCP:7.1.0")
+    compileOnly("org.xerial:sqlite-jdbc:3.54.1.0")
+    compileOnly("com.mysql:mysql-connector-j:26.10.0") {
+        exclude(group = "com.google.protobuf", module = "protobuf-java")
+    }
+    compileOnly("org.mariadb.jdbc:mariadb-java-client:4.0.0")
+    compileOnly("org.postgresql:postgresql:42.7.15")
+
     implementation("org.bstats:bstats-bukkit:3.2.1")
 
     testImplementation("io.papermc.paper:paper-api:26.1.1.build.+")
+    testImplementation("com.zaxxer:HikariCP:7.1.0")
+    testImplementation("org.xerial:sqlite-jdbc:3.54.1.0")
     testImplementation(platform("org.junit:junit-bom:5.13.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
@@ -58,6 +68,7 @@ tasks.assemble {
 
 tasks.test {
     useJUnitPlatform()
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
 }
 
 tasks.runServer {

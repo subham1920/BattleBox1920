@@ -4,6 +4,8 @@ import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
 import io.github.subham1920.battlebox1920.config.ConfigLoader;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.core.PlatformSupport;
+import io.github.subham1920.battlebox1920.storage.StatsRepository;
+import io.github.subham1920.battlebox1920.storage.StorageManager;
 import org.bstats.bukkit.Metrics;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
@@ -22,6 +24,7 @@ public final class BattleBox1920Plugin extends JavaPlugin {
 
     private FoliaScheduler scheduler;
     private BattleBoxConfig battleBoxConfig;
+    private StorageManager storageManager;
     private @Nullable Metrics metrics;
 
     @Override
@@ -30,6 +33,12 @@ public final class BattleBox1920Plugin extends JavaPlugin {
         reloadPluginConfig();
 
         this.scheduler = new FoliaScheduler(this);
+        this.storageManager = new StorageManager(
+                battleBoxConfig.storage(),
+                getDataPath(),
+                getLogger()
+        );
+        this.storageManager.start();
 
         initMetrics();
 
@@ -50,6 +59,9 @@ public final class BattleBox1920Plugin extends JavaPlugin {
     public void onDisable() {
         if (scheduler != null) {
             scheduler.cancelAll();
+        }
+        if (storageManager != null) {
+            storageManager.stop();
         }
         if (metrics != null) {
             metrics.shutdown();
@@ -78,6 +90,17 @@ public final class BattleBox1920Plugin extends JavaPlugin {
             throw new IllegalStateException("BattleBoxConfig accessed before plugin enable.");
         }
         return battleBoxConfig;
+    }
+
+    public @NotNull StorageManager getStorageManager() {
+        if (storageManager == null) {
+            throw new IllegalStateException("StorageManager accessed before plugin enable.");
+        }
+        return storageManager;
+    }
+
+    public @NotNull StatsRepository getStatsRepository() {
+        return getStorageManager().getRepository();
     }
 
     private void initMetrics() {
