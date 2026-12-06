@@ -1,0 +1,8 @@
+name: BattleBox1920
+version: '${version}'
+main: io.github.subham1920.battlebox1920.BattleBox1920Plugin
+loader: io.github.subham1920.battlebox1920.BattleBox1920Loader
+description: '${description}'
+author: subham1920
+api-version: '26.1'
+folia-supported: true

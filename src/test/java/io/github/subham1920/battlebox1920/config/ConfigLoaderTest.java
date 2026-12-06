@@ -1,0 +1,69 @@
+package io.github.subham1920.battlebox1920.config;
+
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.junit.jupiter.api.Test;
+
+import java.io.InputStream;
+import java.util.Objects;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ConfigLoaderTest {
+
+    @Test
+    void bundledConfigMatchesTypedDefaults() {
+        InputStream resource = ConfigLoaderTest.class.getClassLoader().getResourceAsStream("config.yml");
+        assertNotNull(resource, "Bundled config.yml should be present on test classpath");
+
+        BattleBoxConfig loaded = new ConfigLoader().load(resource);
+        BattleBoxConfig defaults = BattleBoxConfig.defaults();
+
+        assertEquals(defaults, loaded);
+        assertEquals(ServerMode.MULTI_ARENA, loaded.serverMode());
+        assertEquals(GameModeType.ROUND_ROBIN_4X4, loaded.gameMode());
+        assertEquals(4, loaded.rules().teamSize());
+        assertEquals(3, loaded.rules().rounds());
+        assertEquals(60, loaded.rules().roundDurationSeconds());
+        assertEquals(15, loaded.rules().kitSelectionSeconds());
+        assertEquals(15, loaded.rules().pointsPerKill());
+        assertEquals(160, loaded.rules().pointsRoundWinSplit());
+        assertEquals(60, loaded.rules().pointsRoundDrawSplit());
+        assertEquals(CenterMaterialType.CONCRETE, loaded.rules().defaultCenterMaterial());
+        assertEquals(ArenaResetStrategyType.IN_PLACE, loaded.arenaReset().strategy());
+        assertEquals(StorageType.SQLITE, loaded.storage().type());
+        assertEquals("localhost", loaded.storage().host());
+        assertEquals(3306, loaded.storage().port());
+        assertEquals("battlebox1920", loaded.storage().database());
+        assertEquals("root", loaded.storage().username());
+        assertEquals("", loaded.storage().password());
+        assertEquals(8, loaded.storage().poolSize());
+        assertTrue(loaded.bstatsEnabled());
+    }
+
+    @Test
+    void invalidValuesFallBackToDefaults() {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.set("server-mode", "INVALID_MODE");
+        yaml.set("game-mode", "standalone_4v4");
+        yaml.set("rules.team-size", -2);
+        yaml.set("rules.default-center-material", "wool");
+        yaml.set("arena-reset.strategy", "slime");
+        yaml.set("storage.type", "postgresql");
+        yaml.set("storage.port", 99999);
+        yaml.set("bstats-enabled", false);
+
+        BattleBoxConfig loaded = new ConfigLoader().load(yaml);
+
+        assertEquals(ServerMode.MULTI_ARENA, loaded.serverMode());
+        assertEquals(GameModeType.STANDALONE_4V4, loaded.gameMode());
+        assertEquals(4, loaded.rules().teamSize());
+        assertEquals(CenterMaterialType.WOOL, loaded.rules().defaultCenterMaterial());
+        assertEquals(ArenaResetStrategyType.SLIME, loaded.arenaReset().strategy());
+        assertEquals(StorageType.POSTGRESQL, loaded.storage().type());
+        assertEquals(3306, loaded.storage().port());
+        assertEquals(false, loaded.bstatsEnabled());
+        assertNotNull(Objects.requireNonNull(loaded.storage().host()));
+    }
+}

@@ -1,0 +1,50 @@
+# Project Structure
+
+```text
+BattleBox1920/
+├── .github/workflows/ci.yml        # GitHub Actions CI (Java 25, ./gradlew clean build test)
+├── docs/
+│   ├── project-structure.md        # Repository & package map
+│   ├── internal-api.md             # Internal SPI/API contracts & planned events
+│   └── external-apis.md            # External platform & library references
+├── src/
+│   ├── main/
+│   │   ├── java/io/github/subham1920/battlebox1920/
+│   │   │   ├── BattleBox1920Loader.java   # Paper PluginLoader (runtime Maven Central deps)
+│   │   │   ├── BattleBox1920Plugin.java   # JavaPlugin lifecycle, config, scheduler, bStats
+│   │   │   ├── core/
+│   │   │   │   ├── FoliaScheduler.java    # Global/Region/Entity/Async scheduler facade
+│   │   │   │   └── PlatformSupport.java   # Folia & ServerBuildInfo detection
+│   │   │   └── config/
+│   │   │       ├── ArenaResetStrategyType.java
+│   │   │       ├── BattleBoxConfig.java   # Typed immutable config record
+│   │   │       ├── CenterMaterialType.java
+│   │   │       ├── ConfigLoader.java      # YAML -> BattleBoxConfig parser & validator
+│   │   │       ├── GameModeType.java
+│   │   │       ├── ServerMode.java
+│   │   │       └── StorageType.java
+│   │   └── resources/
+│   │       ├── config.yml                 # Default configuration
+│   │       └── paper-plugin.yml           # Paper plugin manifest (folia-supported: true)
+│   └── test/
+│       └── java/io/github/subham1920/battlebox1920/
+│           └── config/ConfigLoaderTest.java
+├── ARCHITECTURE.md                 # Strict architecture & coding contract
+├── build.gradle.kts                # Gradle Kotlin DSL build (Shadow + Run-Paper + JUnit 5)
+├── gradle.properties
+├── LICENSE                         # MIT (Copyright 2026 subham1920)
+├── README.md
+└── settings.gradle.kts
+```
+
+## Planned Package Expansion
+Subsequent milestones will populate the remaining contracted packages under `io.github.subham1920.battlebox1920`:
+- `arena/` — Map schematic/bounds registry, capture zone tracking, and `InPlaceArenaResetStrategy` / `SlimeArenaResetStrategy`.
+- `game/` — `MatchManager`, `RoundRobinMatch`, `StandaloneMatch`, round loop, kill/capture scoring, spectator handling.
+- `kit/` — Default kits, YAML kit loader, `KitSelectionMenu`, and per-round cooldown/inventory reset.
+- `item/` — PDC-backed `SparkItem`, `OrbItem`, `TimedOrbItem`, and projectile/region handlers.
+- `storage/` — `HikariDataSourceFactory`, schema migrations, and `SqlStatsRepository`.
+- `command/` — Brigadier `/battlebox` (`/bb`) command tree.
+- `ui/` — MiniMessage formatter, match sidebar/scoreboard, boss bar timer, and result summaries.
+- `integration/` — PlaceholderAPI expansion and AdvancedSlimePaper/Purpur bridge.
+- `api/` — Public interfaces and Paper `Event` classes.

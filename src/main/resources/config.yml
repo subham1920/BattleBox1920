@@ -1,0 +1,41 @@
+# BattleBox1920 Default Configuration
+
+# Server operating mode:
+#   MULTI_ARENA - Host multiple arenas on a single server alongside a lobby.
+#   DEDICATED   - Single-purpose game server managing one active match lifecycle.
+server-mode: MULTI_ARENA
+
+# Default game format:
+#   ROUND_ROBIN_4X4 - Four teams of 4 competing in a 3-round round-robin tournament.
+#   STANDALONE_4V4  - Two teams of 4 in a standalone match (defaults to 1 round unless overridden).
+game-mode: ROUND_ROBIN_4X4
+
+rules:
+  team-size: 4
+  rounds: 3
+  round-duration-seconds: 60
+  kit-selection-seconds: 15
+  points-per-kill: 15
+  points-round-win-split: 160
+  points-round-draw-split: 60
+  # Default center capture material (CONCRETE with pickaxe, or WOOL with shears; overridable per map)
+  default-center-material: CONCRETE
+
+arena-reset:
+  # Reset strategy:
+  #   IN_PLACE - Block-snapshot restoration on the active region thread (default, works everywhere).
+  #   SLIME    - Optional AdvancedSlimePaper/Purpur world/template adapter when available.
+  strategy: IN_PLACE
+
+storage:
+  # Storage backend: SQLITE, MYSQL, MARIADB, POSTGRESQL
+  type: SQLITE
+  host: localhost
+  port: 3306
+  database: battlebox1920
+  username: root
+  password: ""
+  pool-size: 8
+
+# Enable anonymous bStats metrics once a valid plugin ID is configured.
+bstats-enabled: true

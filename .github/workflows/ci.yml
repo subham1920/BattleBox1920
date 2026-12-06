@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build shaded JAR and run tests
+        run: ./gradlew clean build test
+
+      - name: Upload shaded JAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BattleBox1920-jar
+          path: build/libs/BattleBox1920-*.jar
