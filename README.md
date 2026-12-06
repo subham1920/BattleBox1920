@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.jpg" alt="BattleBox1920 Logo" width="220"/>
+</p>
+
 # BattleBox1920
 
 [![CI](https://img.shields.io/github/actions/workflow/status/subham1920/BattleBox1920/ci.yml?branch=main&label=CI)](.github/workflows/ci.yml)

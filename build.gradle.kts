@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "io.github.subham1920.battlebox1920"
-version = "0.1.0-SNAPSHOT"
+version = providers.gradleProperty("releaseVersion").orElse("0.1.0-SNAPSHOT").get()
 description = "Folia-safe Paper/Purpur minigame plugin recreating MCC Island Battle Box."
 
 java {

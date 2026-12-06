@@ -32,10 +32,22 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build shaded JAR and run tests
-        run: ./gradlew clean build test
+      - name: Resolve release version
+        id: ver
+        run: |
+          RAW="${{ github.event.release.tag_name || github.event.inputs.version || '' }}"
+          CLEAN="${RAW#v}"
+          echo "version=${CLEAN}" >> "$GITHUB_OUTPUT"
 
-      - name: Publish to GitHub Releases and Modrinth
+      - name: Build shaded JAR and run tests
+        run: |
+          if [ -n "${{ steps.ver.outputs.version }}" ]; then
+            ./gradlew clean build test -PreleaseVersion="${{ steps.ver.outputs.version }}"
+          else
+            ./gradlew clean build test
+          fi
+
+      - name: Publish to GitHub Releases, Modrinth, and CurseForge
         uses: Kir-Antipov/mc-publish@v3.3
         with:
           files: build/libs/BattleBox1920-*.jar
@@ -50,12 +62,14 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           modrinth-id: ${{ secrets.MODRINTH_ID }}
           modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
+          curseforge-id: ${{ secrets.CURSEFORGE_ID }}
+          curseforge-token: ${{ secrets.CURSEFORGE_ID != '' && secrets.CURSEFORGE_TOKEN || '' }}
           changelog-file: CHANGELOG.md
 
       - name: Publish to PaperMC Hangar
         env:
           HANGAR_API_TOKEN: ${{ secrets.HANGAR_API_TOKEN }}
-          RELEASE_TAG: ${{ github.event.release.tag_name || github.event.inputs.version || '0.1.0-SNAPSHOT' }}
+          RELEASE_TAG: ${{ steps.ver.outputs.version || '0.1.0-SNAPSHOT' }}
         run: |
           python3 - <<'PY'
           import glob, json, os, subprocess, tempfile
