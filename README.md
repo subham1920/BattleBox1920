@@ -2,7 +2,7 @@
 
 [![CI](https://img.shields.io/github/actions/workflow/status/subham1920/BattleBox1920/ci.yml?branch=main&label=CI)](.github/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Modrinth](https://img.shields.io/badge/Modrinth-placeholder-brightgreen)](#)
+[![Modrinth](https://img.shields.io/badge/Modrinth-battlebox1920-1bd96a?logo=modrinth)](https://modrinth.com/plugin/battlebox1920)
 [![bStats](https://img.shields.io/badge/bStats-35914-blue)](https://bstats.org/plugin/bukkit/BattleBox1920/35914)
 
 An open-source, **Folia-safe** Paper/Purpur Minecraft minigame plugin recreating **MCC Island Battle Box** using vanilla-only visuals, Adventure/MiniMessage formatting, and modern Paper APIs.

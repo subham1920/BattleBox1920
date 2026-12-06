@@ -1,13 +1,12 @@
 name: Release
 
 on:
-  push:
-    tags:
-      - 'v*'
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version tag (e.g. 1.0.0)'
+        description: 'Release version tag (e.g. 0.1.0)'
         required: false
         default: ''
 
@@ -36,7 +35,7 @@ jobs:
       - name: Build shaded JAR and run tests
         run: ./gradlew clean build test
 
-      - name: Publish to GitHub Releases, Modrinth, and CurseForge
+      - name: Publish to GitHub Releases and Modrinth
         uses: Kir-Antipov/mc-publish@v3.3
         with:
           files: build/libs/BattleBox1920-*.jar
@@ -51,6 +50,4 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           modrinth-id: ${{ secrets.MODRINTH_ID }}
           modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
-          curseforge-id: ${{ secrets.CURSEFORGE_ID }}
-          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
           changelog-file: CHANGELOG.md
