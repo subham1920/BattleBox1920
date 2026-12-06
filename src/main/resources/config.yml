@@ -39,3 +39,8 @@ storage:
 
 # Enable anonymous bStats metrics once a valid plugin ID is configured.
 bstats-enabled: true
+
+rejoin:
+  enabled: true
+  grace-seconds: 60
+  auto-rejoin-on-connect: true

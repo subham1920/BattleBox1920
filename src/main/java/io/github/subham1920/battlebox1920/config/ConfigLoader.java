@@ -74,8 +74,26 @@ public final class ConfigLoader {
                 defaults.storage()
         );
         boolean bstatsEnabled = root.getBoolean("bstats-enabled", defaults.bstatsEnabled());
+        BattleBoxConfig.RejoinConfig rejoin = loadRejoin(
+                root.getConfigurationSection("rejoin"),
+                defaults.rejoin()
+        );
 
-        return new BattleBoxConfig(serverMode, gameMode, rules, arenaReset, storage, bstatsEnabled);
+        return new BattleBoxConfig(serverMode, gameMode, rules, arenaReset, storage, bstatsEnabled, rejoin);
+    }
+
+    private @NotNull BattleBoxConfig.RejoinConfig loadRejoin(
+            @Nullable ConfigurationSection section,
+            @NotNull BattleBoxConfig.RejoinConfig defaults
+    ) {
+        if (section == null) {
+            return defaults;
+        }
+        return new BattleBoxConfig.RejoinConfig(
+                section.getBoolean("enabled", defaults.enabled()),
+                positiveInt(section, "grace-seconds", defaults.graceSeconds()),
+                section.getBoolean("auto-rejoin-on-connect", defaults.autoRejoinOnConnect())
+        );
     }
 
     private @NotNull BattleBoxConfig.RulesConfig loadRules(

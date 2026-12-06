@@ -3,6 +3,7 @@ package io.github.subham1920.battlebox1920.storage;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -17,6 +18,11 @@ public interface StatsRepository {
      * Initializes the underlying schema, indexes, and connection pool readiness.
      */
     @NotNull CompletableFuture<Void> initialize();
+
+    /**
+     * Reads a player's statistics without creating a row if absent.
+     */
+    @NotNull CompletableFuture<Optional<PlayerStats>> findByUuid(@NotNull UUID uuid);
 
     /**
      * Loads the player's statistics, inserting a new default row if absent and refreshing {@code lastKnownName}.

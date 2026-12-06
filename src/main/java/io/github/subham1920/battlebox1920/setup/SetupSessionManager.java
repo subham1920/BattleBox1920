@@ -33,6 +33,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -51,6 +52,8 @@ public final class SetupSessionManager {
     private final Supplier<BattleBoxConfig> configSupplier;
     private final NamespacedKey toolKey;
     private final ConcurrentHashMap<UUID, SetupSession> sessions = new ConcurrentHashMap<>();
+    private volatile Predicate<UUID> inMatchCheck = uuid -> false;
+    private volatile Predicate<String> arenaBusyCheck = arenaId -> false;
 
     public SetupSessionManager(
             @NotNull Plugin plugin,
@@ -63,6 +66,30 @@ public final class SetupSessionManager {
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
         this.configSupplier = Objects.requireNonNull(configSupplier, "configSupplier");
         this.toolKey = new NamespacedKey(plugin, "setup_tool");
+    }
+
+    public void setMatchGuards(
+            @NotNull Predicate<UUID> inMatchCheck,
+            @NotNull Predicate<String> arenaBusyCheck
+    ) {
+        this.inMatchCheck = Objects.requireNonNull(inMatchCheck, "inMatchCheck");
+        this.arenaBusyCheck = Objects.requireNonNull(arenaBusyCheck, "arenaBusyCheck");
+    }
+
+    public boolean canEnterSetup(@NotNull Player player, @NotNull ArenaDefinition arena) {
+        if (inMatchCheck.test(player.getUniqueId())) {
+            SetupMessages.send(player, "<red>Leave your current match (<white>/bb leave</white>) before entering setup mode.</red>");
+            return false;
+        }
+        if (arenaBusyCheck.test(arena.id())) {
+            SetupMessages.send(
+                    player,
+                    "<red>Arena <yellow><id></yellow> currently has a live match! Run <white>/bb disable <id></white> or <white>/bb stop <id></white> first.</red>",
+                    Placeholder.unparsed("id", arena.id())
+            );
+            return false;
+        }
+        return true;
     }
 
     public @NotNull Optional<SetupSession> activeSession(@NotNull Player player) {
@@ -84,6 +111,10 @@ public final class SetupSessionManager {
     public void enterSetup(@NotNull Player player, @NotNull ArenaDefinition arena) {
         Objects.requireNonNull(player, "player");
         Objects.requireNonNull(arena, "arena");
+
+        if (!canEnterSetup(player, arena)) {
+            return;
+        }
 
         if (sessions.containsKey(player.getUniqueId())) {
             exitSetup(player, false);

@@ -55,10 +55,12 @@ BattleBox1920/
 │   │   │   ├── game/
 │   │   │   │   ├── BattleBoxMatch.java    # Match state machine & round loop
 │   │   │   │   ├── CenterCaptureTracker.java
-│   │   │   │   ├── MatchListener.java     # 1-life combat, capture blocks, join/quit
-│   │   │   │   ├── MatchManager.java      # Multi-arena/dedicated & CombatContext
-│   │   │   │   ├── MatchPlayerState.java  # Pre-match snapshot & 10s damager window
+│   │   │   │   ├── MatchListener.java     # 1-life combat, hotbar/GUI clicks, capture blocks, join/quit
+│   │   │   │   ├── MatchManager.java      # Multi-arena/dedicated, rejoin & CombatContext
+│   │   │   │   ├── MatchPlayerState.java  # Pre-match snapshot, disconnect flag & 10s damager window
 │   │   │   │   ├── MatchState.java
+│   │   │   │   ├── RejoinRegistry.java    # Thread-safe grace-window token store
+│   │   │   │   ├── RejoinSession.java     # Disconnect grace session record
 │   │   │   │   ├── ScoreCalculator.java
 │   │   │   │   └── TeamRoster.java        # Balanced team assignment
 │   │   │   ├── integration/
@@ -112,8 +114,12 @@ BattleBox1920/
 │   │   │   │   ├── StatsRepository.java
 │   │   │   │   └── StorageManager.java    # Plugin lifecycle wrapper
 │   │   │   └── ui/
+│   │   │       ├── ArenaSelectorGui.java     # /bb play & /bb gui arena picker
+│   │   │       ├── MatchHotbarItemType.java  # PDC hotbar item type enum
+│   │   │       ├── MatchHotbarItems.java     # Kit Book, Spectator Compass & Leave Bed items
 │   │   │       ├── MatchHudManager.java      # Adventure BossBar & Title cues
-│   │   │       └── MatchSidebarRenderer.java # Paper Sidebar / Folia ActionBar
+│   │   │       ├── MatchSidebarRenderer.java # Paper Sidebar / Folia ActionBar
+│   │   │       └── SpectatorTeleporterGui.java # Alive-player spectator head selector
 │   │   └── resources/
 │   │   │       ├── config.yml                 # Default configuration
 │   │   │       ├── kits.yml                   # Base loadout & 5 default MCCI kits
@@ -127,6 +133,8 @@ BattleBox1920/
 │           ├── config/ConfigLoaderTest.java
 │           ├── game/
 │           │   ├── CenterCaptureTrackerTest.java
+│           │   ├── MatchPlayerStateTest.java
+│           │   ├── RejoinSessionTest.java
 │           │   ├── ScoreCalculatorTest.java
 │           │   └── TeamRosterTest.java
 │           ├── integration/BattleBoxPlaceholderParserTest.java

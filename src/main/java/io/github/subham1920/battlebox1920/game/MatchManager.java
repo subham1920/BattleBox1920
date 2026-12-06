@@ -13,6 +13,7 @@ import io.github.subham1920.battlebox1920.kit.KitLoadoutApplier;
 import io.github.subham1920.battlebox1920.kit.KitManager;
 import io.github.subham1920.battlebox1920.setup.SetupMessages;
 import io.github.subham1920.battlebox1920.storage.StatsRepository;
+import io.github.subham1920.battlebox1920.ui.MatchHotbarItems;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
@@ -43,11 +44,13 @@ public final class MatchManager implements CombatContext {
     private final KitManager kitManager;
     private final KitLoadoutApplier loadoutApplier;
     private final Supplier<StatsRepository> statsRepositorySupplier;
+    private final MatchHotbarItems hotbarItems;
     private final Predicate<UUID> inSetupCheck;
     private final Logger logger;
 
     private final ConcurrentHashMap<String, BattleBoxMatch> matchesByArena = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, BattleBoxMatch> matchByPlayer = new ConcurrentHashMap<>();
+    private final RejoinRegistry rejoinRegistry = new RejoinRegistry();
 
     public MatchManager(
             @NotNull ArenaManager arenaManager,
@@ -59,6 +62,7 @@ public final class MatchManager implements CombatContext {
             @NotNull KitManager kitManager,
             @NotNull KitLoadoutApplier loadoutApplier,
             @NotNull Supplier<StatsRepository> statsRepositorySupplier,
+            @NotNull MatchHotbarItems hotbarItems,
             @NotNull Predicate<UUID> inSetupCheck,
             @NotNull Logger logger
     ) {
@@ -71,8 +75,31 @@ public final class MatchManager implements CombatContext {
         this.kitManager = Objects.requireNonNull(kitManager, "kitManager");
         this.loadoutApplier = Objects.requireNonNull(loadoutApplier, "loadoutApplier");
         this.statsRepositorySupplier = Objects.requireNonNull(statsRepositorySupplier, "statsRepositorySupplier");
+        this.hotbarItems = Objects.requireNonNull(hotbarItems, "hotbarItems");
         this.inSetupCheck = Objects.requireNonNull(inSetupCheck, "inSetupCheck");
         this.logger = Objects.requireNonNull(logger, "logger");
+    }
+
+    public @NotNull Supplier<BattleBoxConfig> configSupplier() {
+        return configSupplier;
+    }
+
+    public boolean hasRejoinSession(@NotNull UUID playerId) {
+        return rejoinRegistry.peekValid(playerId).isPresent();
+    }
+
+    public boolean isArenaRunningMatch(@NotNull String arenaId) {
+        BattleBoxMatch match = matchesByArena.get(arenaId);
+        return match != null && match.isRunningMatch();
+    }
+
+    public boolean abortMatch(@NotNull String arenaId, @NotNull String reasonMessage) {
+        BattleBoxMatch match = matchesByArena.get(arenaId);
+        if (match == null || (!match.isRunningMatch() && match.playerCount() == 0)) {
+            return false;
+        }
+        match.abortAndRestore(reasonMessage);
+        return true;
     }
 
     public @NotNull Optional<BattleBoxMatch> matchForPlayer(@NotNull UUID playerId) {
@@ -120,6 +147,7 @@ public final class MatchManager implements CombatContext {
     }
 
     public boolean leaveMatch(@NotNull Player player) {
+        rejoinRegistry.clearPlayer(player.getUniqueId());
         BattleBoxMatch match = matchByPlayer.remove(player.getUniqueId());
         if (match == null) {
             SetupMessages.send(player, "<red>You are not currently in a match.</red>");
@@ -129,8 +157,63 @@ public final class MatchManager implements CombatContext {
         return true;
     }
 
+    public boolean rejoinMatch(@NotNull Player player, boolean auto) {
+        BattleBoxConfig cfg = configSupplier.get();
+        if (!cfg.rejoin().enabled()) {
+            if (!auto) {
+                SetupMessages.send(player, "<red>Match rejoin is currently disabled.</red>");
+            }
+            return false;
+        }
+        if (inSetupCheck.test(player.getUniqueId())) {
+            if (!auto) {
+                SetupMessages.send(player, "<red>Exit setup mode first with <white>/bb setup exit</white>.</red>");
+            }
+            return false;
+        }
+        if (matchByPlayer.containsKey(player.getUniqueId())) {
+            if (!auto) {
+                SetupMessages.send(player, "<red>You are already in a match.</red>");
+            }
+            return false;
+        }
+        RejoinSession session = rejoinRegistry.consumeValid(player.getUniqueId()).orElse(null);
+        if (session == null) {
+            if (!auto) {
+                SetupMessages.send(player, "<red>You have no active match to rejoin (or your grace period expired).</red>");
+            }
+            return false;
+        }
+        BattleBoxMatch match = matchesByArena.get(session.arenaId());
+        if (match == null || !match.rejoinPlayer(player, session)) {
+            SetupMessages.send(player, "<yellow>The match you disconnected from has already ended.</yellow>");
+            return false;
+        }
+        matchByPlayer.put(player.getUniqueId(), match);
+        return true;
+    }
+
     public void handleJoin(@NotNull Player player) {
-        if (configSupplier.get().serverMode() != ServerMode.DEDICATED) {
+        BattleBoxConfig cfg = configSupplier.get();
+        if (cfg.rejoin().enabled() && rejoinRegistry.peekValid(player.getUniqueId()).isPresent()) {
+            if (cfg.rejoin().autoRejoinOnConnect()) {
+                scheduler.runForEntityDelayed(player, () -> {
+                    if (player.isOnline() && !matchByPlayer.containsKey(player.getUniqueId())) {
+                        rejoinMatch(player, true);
+                    }
+                }, null, 5L);
+                return;
+            }
+            scheduler.runForEntityDelayed(player, () -> {
+                if (player.isOnline() && rejoinRegistry.peekValid(player.getUniqueId()).isPresent()) {
+                    SetupMessages.send(player, "<yellow>You have an active Battle Box match! Run <white>/bb rejoin</white> to return.</yellow>");
+                }
+            }, null, 10L);
+            if (cfg.serverMode() == ServerMode.DEDICATED) {
+                return;
+            }
+        }
+        if (cfg.serverMode() != ServerMode.DEDICATED) {
             return;
         }
         scheduler.runForEntityDelayed(player, () -> {
@@ -141,9 +224,9 @@ public final class MatchManager implements CombatContext {
     }
 
     public void handleQuit(@NotNull Player player) {
-        BattleBoxMatch match = matchByPlayer.remove(player.getUniqueId());
+        BattleBoxMatch match = matchByPlayer.get(player.getUniqueId());
         if (match != null) {
-            match.leavePlayer(player, false);
+            match.handleUnexpectedDisconnect(player);
         }
     }
 
@@ -153,6 +236,7 @@ public final class MatchManager implements CombatContext {
         }
         matchesByArena.clear();
         matchByPlayer.clear();
+        rejoinRegistry.clearAll();
     }
 
     @Override
@@ -194,6 +278,8 @@ public final class MatchManager implements CombatContext {
                 kitManager,
                 loadoutApplier,
                 statsRepositorySupplier.get(),
+                hotbarItems,
+                rejoinRegistry,
                 logger,
                 matchByPlayer::remove
         ));

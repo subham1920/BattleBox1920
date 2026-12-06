@@ -113,13 +113,15 @@ kits:
         amount: 2
 ```
 
-## 5. Match Engine & Live HUD (`io.github.subham1920.battlebox1920.game`, `ui`)
+## 5. Match Engine, Rejoin & Live HUD (`io.github.subham1920.battlebox1920.game`, `ui`)
 - `MatchState`: `WAITING` → `STARTING` → `KIT_SELECTION` → `ACTIVE` → `ROUND_END` → `MATCH_END` → `RESETTING`.
 - `CenterCaptureTracker`: Tracks 3×3 center block ownership (`checkFullCapture()` triggers instant round win; `resolveTimeoutWinner()` resolves strict majority or draw).
 - `ScoreCalculator`: Computes kill points (`points-per-kill`) and team-split round bonuses (`points-round-win-split / teamSize`, `points-round-draw-split / teamSize`).
 - `TeamRoster`: Balances players across `RED`/`BLUE` (`STANDALONE_4V4`) or `RED`/`BLUE`/`LIME`/`YELLOW` (`ROUND_ROBIN_4X4`).
-- `BattleBoxMatch` & `MatchManager`: Manages match lifecycles, `MULTI_ARENA` snapshot restore vs. `DEDICATED` continuous cycles, 1-life spectator elimination, gate sealing/clearing, and `CombatContext` team/arena queries.
+- `RejoinRegistry` & `RejoinSession`: Holds time-bounded (`rejoin.grace-seconds`) disconnect tokens preserving team slot, kit selection, and match points across unexpected disconnects during `KIT_SELECTION`, `ACTIVE`, and `ROUND_END` (while awarding 10s-window combat-log elimination credit if disconnected alive during `ACTIVE`, and spawning returning `ACTIVE` players as spectators until the next round). Explicit `/bb leave` immediately invalidates rejoin tokens.
+- `BattleBoxMatch` & `MatchManager`: Manages match lifecycles, `MULTI_ARENA` snapshot restore vs. `DEDICATED` continuous cycles, 1-life spectator elimination, gate sealing/clearing, safe admin abort (`abortMatch`), and `CombatContext` team/arena queries.
 - `MatchHudManager` & `MatchSidebarRenderer`: Adventure `BossBar`, `Title` cues, flicker-free Paper/Purpur `Score#customName` + `NumberFormat.blank()` sidebars, and Folia `ActionBar` fallback when `PlatformSupport.isFolia()` is `true`.
+- `MatchHotbarItems`, `SpectatorTeleporterGui`, & `ArenaSelectorGui`: PDC-tagged phase hotbar utilities (slot 0 Kit Book / Spectator Compass, slot 8 Leave Bed) and Chest GUIs for spectator player teleportation and `/bb play` arena selection.
 
 ## 6. Public Developer API & Bukkit Events (`io.github.subham1920.battlebox1920.api`)
 BattleBox1920 exposes `BattleBoxAPI` via both `BattleBoxAPIProvider.get()` and Bukkit's `ServicesManager`.

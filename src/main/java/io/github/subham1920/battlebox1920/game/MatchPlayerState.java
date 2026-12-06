@@ -80,6 +80,7 @@ public final class MatchPlayerState {
 
     private TeamColor team;
     private boolean alive = true;
+    private boolean disconnected = false;
 
     private int matchKills;
     private int matchDeaths;
@@ -132,6 +133,14 @@ public final class MatchPlayerState {
 
     public void setAlive(boolean alive) {
         this.alive = alive;
+    }
+
+    public boolean isDisconnected() {
+        return disconnected;
+    }
+
+    public void setDisconnected(boolean disconnected) {
+        this.disconnected = disconnected;
     }
 
     public void recordDamageFrom(@NotNull UUID damagerUuid, long nowMillis) {

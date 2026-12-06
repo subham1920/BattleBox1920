@@ -218,4 +218,21 @@ class SqlStatsRepositoryTest {
         assertEquals(12, postgresHikari.getMaximumPoolSize());
         assertEquals("bb_user", postgresHikari.getUsername());
     }
+
+    @Test
+    void findByUuidDoesNotCreateRowForUnknownPlayer() {
+        SqlStatsRepository repo = newSqliteRepository(new LeaderboardCache());
+        try {
+            UUID missingId = UUID.randomUUID();
+            assertTrue(repo.findByUuid(missingId).join().isEmpty());
+            assertTrue(repo.getTopPlayers(LeaderboardMetric.POINTS, 10).join().isEmpty());
+
+            repo.loadOrCreate(missingId, "CreatedPlayer").join();
+            PlayerStats found = repo.findByUuid(missingId).join().orElseThrow();
+            assertEquals("CreatedPlayer", found.lastKnownName());
+            assertEquals(1, repo.getTopPlayers(LeaderboardMetric.KILLS, 10).join().size());
+        } finally {
+            repo.close();
+        }
+    }
 }

@@ -25,17 +25,23 @@ An open-source, **Folia-safe** Paper/Purpur Minecraft minigame plugin recreating
    - **Slot 4:** Team Starting Gates (`Left=Pos1`, `Right=Pos2`)
    - **Slot 7:** Checklist & Quick-Teleport GUI / Enable toggle
    - **Slot 8:** Save & Exit Setup (restores your inventory & gamemode)
-5. Players join with `/bb join` (or auto-join in `DEDICATED` mode).
+5. Players join with `/bb play` (GUI), `/bb join` (or auto-join in `DEDICATED` mode), and can return after disconnects via `/bb rejoin` within the configured `rejoin.grace-seconds` window.
 
 ## Commands
 | Command | Description | Permission |
 | --- | --- | --- |
+| `/bb play` / `/bb gui` | Open the Arena Selector & Quick Join GUI | Everyone |
 | `/bb join [arenaId]` | Join a Battle Box match | Everyone |
-| `/bb leave` | Leave your current match | Everyone |
+| `/bb leave` | Leave your current match permanently | Everyone |
+| `/bb rejoin` | Reconnect to an interrupted match within the grace period | Everyone |
 | `/bb kit` | Open the kit selector during `KIT_SELECTION` | Everyone |
 | `/bb stats [player]` | View lifetime Battle Box statistics | Everyone |
 | `/bb top [points\|kills\|wins\|round_wins\|wool]` | View top-10 cached leaderboard | Everyone |
-| `/bb setup [arenaId\|save\|exit]` | Open Setup Dashboard or edit an arena | `battlebox1920.admin` |
+| `/bb setup [arenaId\|save\|exit]` | Open Setup Dashboard or edit an idle arena | `battlebox1920.admin` |
+| `/bb edit <arenaId>` | Shortcut to enter setup mode for an idle arena | `battlebox1920.admin` |
+| `/bb enable <arenaId>` | Validate and enable an arena for play | `battlebox1920.admin` |
+| `/bb disable <arenaId>` | Disable an arena and safely stop any active match | `battlebox1920.admin` |
+| `/bb stop <arenaId>` | Safely abort a running match and restore players | `battlebox1920.admin` |
 | `/bb forcestart` | Force-start current waiting match | `battlebox1920.admin` |
 | `/bb giveitem <itemId> [amount]` | Give a Spark, Orb, or Timed Orb for testing | `battlebox1920.admin` |
 | `/bb reload` | Reload `config.yml`, arenas, and `kits.yml` | `battlebox1920.admin` |
@@ -43,7 +49,7 @@ An open-source, **Folia-safe** Paper/Purpur Minecraft minigame plugin recreating
 ## Permissions
 | Permission | Description | Default |
 | --- | --- | --- |
-| `battlebox1920.admin` | Access `/bb setup`, `/bb forcestart`, `/bb giveitem`, and `/bb reload` | OP |
+| `battlebox1920.admin` | Access arena management (`/bb setup`, `/bb edit`, `/bb enable`, `/bb disable`, `/bb stop`), `/bb forcestart`, `/bb giveitem`, and `/bb reload` | OP |
 
 ## PlaceholderAPI Placeholders (`%battlebox1920_<name>%`)
 - **Player Stats (non-blocking cache):** `points`, `kills`, `deaths`, `match_wins`, `round_wins`, `wool_placed`, `favorite_kit`

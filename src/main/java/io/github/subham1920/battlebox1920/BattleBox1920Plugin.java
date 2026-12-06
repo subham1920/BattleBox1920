@@ -30,6 +30,7 @@ import io.github.subham1920.battlebox1920.setup.SetupSessionManager;
 import io.github.subham1920.battlebox1920.setup.gui.SetupGuiListener;
 import io.github.subham1920.battlebox1920.storage.StatsRepository;
 import io.github.subham1920.battlebox1920.storage.StorageManager;
+import io.github.subham1920.battlebox1920.ui.MatchHotbarItems;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -53,6 +54,7 @@ public final class BattleBox1920Plugin extends JavaPlugin {
     private TimedOrbManager timedOrbManager;
     private KitManager kitManager;
     private KitLoadoutApplier kitLoadoutApplier;
+    private MatchHotbarItems matchHotbarItems;
     private MatchManager matchManager;
     private PlayerStatsCache playerStatsCache;
     private BattleBoxAPI api;
@@ -102,6 +104,7 @@ public final class BattleBox1920Plugin extends JavaPlugin {
         );
         this.kitManager.reload();
         this.kitLoadoutApplier = new KitLoadoutApplier(this, customItemRegistry, customItemFactory);
+        this.matchHotbarItems = new MatchHotbarItems(this);
         this.matchManager = new MatchManager(
                 arenaManager,
                 scheduler,
@@ -112,11 +115,16 @@ public final class BattleBox1920Plugin extends JavaPlugin {
                 kitManager,
                 kitLoadoutApplier,
                 this::getStatsRepository,
+                matchHotbarItems,
                 uuid -> {
                     org.bukkit.entity.Player online = getServer().getPlayer(uuid);
                     return online != null && setupSessionManager.isInSetup(online);
                 },
                 getLogger()
+        );
+        this.setupSessionManager.setMatchGuards(
+                uuid -> matchManager.matchForPlayer(uuid).isPresent(),
+                matchManager::isArenaRunningMatch
         );
 
         this.playerStatsCache = new PlayerStatsCache(this::getStatsRepository);
@@ -128,7 +136,10 @@ public final class BattleBox1920Plugin extends JavaPlugin {
                 this
         );
         getServer().getPluginManager().registerEvents(new KitGuiListener(kitLoadoutApplier), this);
-        getServer().getPluginManager().registerEvents(new MatchListener(matchManager, arenaResetStrategy), this);
+        getServer().getPluginManager().registerEvents(
+                new MatchListener(matchManager, arenaResetStrategy, matchHotbarItems, scheduler),
+                this
+        );
         getServer().getPluginManager().registerEvents(playerStatsCache, this);
 
         this.api = new BattleBoxAPIImpl(

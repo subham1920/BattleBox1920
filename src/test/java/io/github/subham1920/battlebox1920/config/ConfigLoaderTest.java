@@ -40,6 +40,9 @@ class ConfigLoaderTest {
         assertEquals("", loaded.storage().password());
         assertEquals(8, loaded.storage().poolSize());
         assertTrue(loaded.bstatsEnabled());
+        assertTrue(loaded.rejoin().enabled());
+        assertEquals(60, loaded.rejoin().graceSeconds());
+        assertTrue(loaded.rejoin().autoRejoinOnConnect());
     }
 
     @Test

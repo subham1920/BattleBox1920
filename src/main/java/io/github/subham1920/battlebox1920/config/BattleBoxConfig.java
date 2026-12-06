@@ -13,7 +13,8 @@ public record BattleBoxConfig(
         @NotNull RulesConfig rules,
         @NotNull ArenaResetConfig arenaReset,
         @NotNull StorageConfig storage,
-        boolean bstatsEnabled
+        boolean bstatsEnabled,
+        @NotNull RejoinConfig rejoin
 ) {
     public BattleBoxConfig {
         Objects.requireNonNull(serverMode, "serverMode");
@@ -21,6 +22,17 @@ public record BattleBoxConfig(
         Objects.requireNonNull(rules, "rules");
         Objects.requireNonNull(arenaReset, "arenaReset");
         Objects.requireNonNull(storage, "storage");
+        Objects.requireNonNull(rejoin, "rejoin");
+    }
+
+    /**
+     * Round-safe disconnect/rejoin behavior.
+     */
+    public record RejoinConfig(
+            boolean enabled,
+            int graceSeconds,
+            boolean autoRejoinOnConnect
+    ) {
     }
 
     /**
@@ -100,7 +112,8 @@ public record BattleBoxConfig(
                         "",
                         8
                 ),
-                true
+                true,
+                new RejoinConfig(true, 60, true)
         );
     }
 }

@@ -11,6 +11,7 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -64,6 +65,25 @@ public final class SqlStatsRepository implements StatsRepository {
                 }
             } catch (SQLException ex) {
                 throw new CompletionException("Failed to initialize database schema", ex);
+            }
+        });
+    }
+
+    @Override
+    public @NotNull CompletableFuture<Optional<PlayerStats>> findByUuid(@NotNull UUID uuid) {
+        Objects.requireNonNull(uuid, "uuid");
+        return supplyAsync(() -> {
+            try (Connection conn = dataSource.getConnection();
+                 PreparedStatement select = conn.prepareStatement(dialect.selectPlayerSql())) {
+                select.setString(1, uuid.toString());
+                try (ResultSet rs = select.executeQuery()) {
+                    if (!rs.next()) {
+                        return Optional.empty();
+                    }
+                    return Optional.of(mapPlayerStats(rs));
+                }
+            } catch (SQLException ex) {
+                throw new CompletionException("Failed to find player stats for " + uuid, ex);
             }
         });
     }

@@ -3,10 +3,14 @@ package io.github.subham1920.battlebox1920.command;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import io.github.subham1920.battlebox1920.BattleBox1920Plugin;
 import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
 import io.github.subham1920.battlebox1920.arena.ArenaManager;
+import io.github.subham1920.battlebox1920.arena.ArenaValidationResult;
 import io.github.subham1920.battlebox1920.game.BattleBoxMatch;
 import io.github.subham1920.battlebox1920.game.MatchManager;
 import io.github.subham1920.battlebox1920.item.CustomItemDefinition;
@@ -20,6 +24,7 @@ import io.github.subham1920.battlebox1920.storage.LeaderboardEntry;
 import io.github.subham1920.battlebox1920.storage.LeaderboardMetric;
 import io.github.subham1920.battlebox1920.storage.PlayerStats;
 import io.github.subham1920.battlebox1920.storage.StatsRepository;
+import io.github.subham1920.battlebox1920.ui.ArenaSelectorGui;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
@@ -29,10 +34,12 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
 /**
@@ -107,6 +114,18 @@ public final class BattleBoxCommand {
                             }
                             return Command.SINGLE_SUCCESS;
                         }))
+                .then(Commands.literal("rejoin")
+                        .executes(ctx -> {
+                            Player player = requirePlayer(ctx.getSource().getSender());
+                            if (player != null) {
+                                matchManager.rejoinMatch(player, false);
+                            }
+                            return Command.SINGLE_SUCCESS;
+                        }))
+                .then(Commands.literal("play")
+                        .executes(ctx -> openPlayGui(ctx.getSource().getSender())))
+                .then(Commands.literal("gui")
+                        .executes(ctx -> openPlayGui(ctx.getSource().getSender())))
                 .then(Commands.literal("kit")
                         .executes(ctx -> {
                             Player player = requirePlayer(ctx.getSource().getSender());
@@ -236,34 +255,40 @@ public final class BattleBoxCommand {
                                     return Command.SINGLE_SUCCESS;
                                 }))
                         .then(Commands.argument("arenaId", StringArgumentType.word())
-                                .suggests((ctx, builder) -> {
-                                    String remaining = builder.getRemainingLowerCase();
-                                    for (String id : arenaManager.arenaIds()) {
-                                        if (id.startsWith(remaining)) {
-                                            builder.suggest(id);
-                                        }
-                                    }
-                                    return builder.buildFuture();
-                                })
+                                .suggests(this::suggestAllArenaIds)
                                 .executes(ctx -> {
                                     Player player = requirePlayer(ctx.getSource().getSender());
-                                    if (player == null) {
-                                        return Command.SINGLE_SUCCESS;
+                                    if (player != null) {
+                                        enterArenaEdit(player, StringArgumentType.getString(ctx, "arenaId"));
                                     }
-                                    String arenaId = StringArgumentType.getString(ctx, "arenaId");
-                                    ArenaDefinition arena = arenaManager.find(arenaId).orElse(null);
-                                    if (arena == null) {
-                                        SetupMessages.send(player, "<red>Arena <yellow><id></yellow> not found. Use <white>/bb setup</white> to create one.</red>",
-                                                Placeholder.unparsed("id", arenaId));
-                                        return Command.SINGLE_SUCCESS;
-                                    }
-                                    if (matchManager.matchForPlayer(player.getUniqueId()).isPresent()) {
-                                        SetupMessages.send(player, "<red>Leave your current match first with <white>/bb leave</white>.</red>");
-                                        return Command.SINGLE_SUCCESS;
-                                    }
-                                    setupManager.enterSetup(player, arena);
                                     return Command.SINGLE_SUCCESS;
                                 })))
+                .then(Commands.literal("edit")
+                        .requires(source -> source.getSender().hasPermission(ADMIN_PERMISSION))
+                        .then(Commands.argument("arenaId", StringArgumentType.word())
+                                .suggests(this::suggestAllArenaIds)
+                                .executes(ctx -> {
+                                    Player player = requirePlayer(ctx.getSource().getSender());
+                                    if (player != null) {
+                                        enterArenaEdit(player, StringArgumentType.getString(ctx, "arenaId"));
+                                    }
+                                    return Command.SINGLE_SUCCESS;
+                                })))
+                .then(Commands.literal("enable")
+                        .requires(source -> source.getSender().hasPermission(ADMIN_PERMISSION))
+                        .then(Commands.argument("arenaId", StringArgumentType.word())
+                                .suggests(this::suggestAllArenaIds)
+                                .executes(ctx -> enableArena(ctx.getSource().getSender(), StringArgumentType.getString(ctx, "arenaId")))))
+                .then(Commands.literal("disable")
+                        .requires(source -> source.getSender().hasPermission(ADMIN_PERMISSION))
+                        .then(Commands.argument("arenaId", StringArgumentType.word())
+                                .suggests(this::suggestAllArenaIds)
+                                .executes(ctx -> disableArena(ctx.getSource().getSender(), StringArgumentType.getString(ctx, "arenaId")))))
+                .then(Commands.literal("stop")
+                        .requires(source -> source.getSender().hasPermission(ADMIN_PERMISSION))
+                        .then(Commands.argument("arenaId", StringArgumentType.word())
+                                .suggests(this::suggestAllArenaIds)
+                                .executes(ctx -> stopArenaMatch(ctx.getSource().getSender(), StringArgumentType.getString(ctx, "arenaId")))))
                 .then(Commands.literal("giveitem")
                         .requires(source -> source.getSender().hasPermission(ADMIN_PERMISSION))
                         .then(Commands.argument("itemId", StringArgumentType.word())
@@ -304,14 +329,19 @@ public final class BattleBoxCommand {
     }
 
     private void showStats(@NotNull CommandSender sender, @NotNull UUID targetUuid, @NotNull String targetName) {
-        statsRepositorySupplier.get().loadOrCreate(targetUuid, targetName).whenComplete((stats, error) -> {
+        statsRepositorySupplier.get().findByUuid(targetUuid).whenComplete((optStats, error) -> {
             Runnable reply = () -> {
-                if (error != null || stats == null) {
+                if (error != null) {
                     SetupMessages.send(sender, "<red>Failed to load stats for <yellow><name></yellow>.</red>",
                             Placeholder.unparsed("name", targetName));
                     return;
                 }
-                sendFormattedStats(sender, stats);
+                if (optStats == null || optStats.isEmpty()) {
+                    SetupMessages.send(sender, "<yellow>No Battle Box stats recorded for <white><name></white> yet.</yellow>",
+                            Placeholder.unparsed("name", targetName));
+                    return;
+                }
+                sendFormattedStats(sender, optStats.get());
             };
             dispatchReply(sender, reply);
         });
@@ -403,6 +433,117 @@ public final class BattleBoxCommand {
         SetupMessages.send(player, "<green>Gave <yellow><amount>x</yellow> </green>" + def.displayName(),
                 Placeholder.unparsed("amount", String.valueOf(amount)));
         return Command.SINGLE_SUCCESS;
+    }
+
+    private int openPlayGui(@NotNull CommandSender sender) {
+        Player player = requirePlayer(sender);
+        if (player != null) {
+            ArenaSelectorGui.open(player, arenaManager, matchManager, matchManager.configSupplier());
+        }
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private void enterArenaEdit(@NotNull Player player, @NotNull String arenaId) {
+        ArenaDefinition arena = arenaManager.find(arenaId).orElse(null);
+        if (arena == null) {
+            SetupMessages.send(player, "<red>Arena <yellow><id></yellow> not found. Use <white>/bb setup</white> to create one.</red>",
+                    Placeholder.unparsed("id", arenaId));
+            return;
+        }
+        setupManager.enterSetup(player, arena);
+    }
+
+    private int enableArena(@NotNull CommandSender sender, @NotNull String arenaId) {
+        ArenaDefinition arena = arenaManager.find(arenaId).orElse(null);
+        if (arena == null) {
+            SetupMessages.send(sender, "<red>Arena <yellow><id></yellow> not found.</red>",
+                    Placeholder.unparsed("id", arenaId));
+            return Command.SINGLE_SUCCESS;
+        }
+        ArenaValidationResult validation = arena.validate();
+        if (!validation.valid()) {
+            SetupMessages.send(sender, "<red>Cannot enable <yellow><id></yellow> — missing setup steps:</red>",
+                    Placeholder.unparsed("id", arena.id()));
+            for (ArenaValidationResult.ValidationCheck missing : validation.missingChecks()) {
+                SetupMessages.sendRaw(sender, "<dark_gray>•</dark_gray> <gray><item></gray>",
+                        Placeholder.unparsed("item", missing.label()));
+            }
+            return Command.SINGLE_SUCCESS;
+        }
+        if (arena.enabled()) {
+            SetupMessages.send(sender, "<yellow>Arena <white><id></white> is already enabled.</yellow>",
+                    Placeholder.unparsed("id", arena.id()));
+            return Command.SINGLE_SUCCESS;
+        }
+        try {
+            arenaManager.save(arena.withEnabled(true));
+            SetupMessages.send(sender, "<green>Enabled arena <yellow><id></yellow>.</green>",
+                    Placeholder.unparsed("id", arena.id()));
+        } catch (IOException ex) {
+            SetupMessages.send(sender, "<red>Failed to save arena <yellow><id></yellow>: <err></red>",
+                    Placeholder.unparsed("id", arena.id()),
+                    Placeholder.unparsed("err", ex.getMessage() != null ? ex.getMessage() : "IO error"));
+        }
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int disableArena(@NotNull CommandSender sender, @NotNull String arenaId) {
+        ArenaDefinition arena = arenaManager.find(arenaId).orElse(null);
+        if (arena == null) {
+            SetupMessages.send(sender, "<red>Arena <yellow><id></yellow> not found.</red>",
+                    Placeholder.unparsed("id", arenaId));
+            return Command.SINGLE_SUCCESS;
+        }
+        try {
+            arenaManager.save(arena.withEnabled(false));
+        } catch (IOException ex) {
+            SetupMessages.send(sender, "<red>Failed to save arena <yellow><id></yellow>: <err></red>",
+                    Placeholder.unparsed("id", arena.id()),
+                    Placeholder.unparsed("err", ex.getMessage() != null ? ex.getMessage() : "IO error"));
+            return Command.SINGLE_SUCCESS;
+        }
+        boolean stopped = matchManager.abortMatch(
+                arena.id(),
+                "<yellow>Arena <white>" + arena.id() + "</white> was disabled by an administrator.</yellow>"
+        );
+        if (stopped) {
+            SetupMessages.send(sender, "<yellow>Disabled arena <white><id></white> and safely stopped its live match.</yellow>",
+                    Placeholder.unparsed("id", arena.id()));
+        } else {
+            SetupMessages.send(sender, "<yellow>Disabled arena <white><id></white>.</yellow>",
+                    Placeholder.unparsed("id", arena.id()));
+        }
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int stopArenaMatch(@NotNull CommandSender sender, @NotNull String arenaId) {
+        if (arenaManager.find(arenaId).isEmpty()) {
+            SetupMessages.send(sender, "<red>Arena <yellow><id></yellow> not found.</red>",
+                    Placeholder.unparsed("id", arenaId));
+            return Command.SINGLE_SUCCESS;
+        }
+        boolean stopped = matchManager.abortMatch(arenaId, "<yellow>Match stopped by an administrator.</yellow>");
+        if (stopped) {
+            SetupMessages.send(sender, "<green>Safely stopped live match on arena <yellow><id></yellow>.</green>",
+                    Placeholder.unparsed("id", arenaId));
+        } else {
+            SetupMessages.send(sender, "<yellow>No active match is running on arena <white><id></white>.</yellow>",
+                    Placeholder.unparsed("id", arenaId));
+        }
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private @NotNull CompletableFuture<Suggestions> suggestAllArenaIds(
+            @NotNull CommandContext<CommandSourceStack> ctx,
+            @NotNull SuggestionsBuilder builder
+    ) {
+        String remaining = builder.getRemainingLowerCase();
+        for (String id : arenaManager.arenaIds()) {
+            if (id.toLowerCase(Locale.ROOT).startsWith(remaining)) {
+                builder.suggest(id);
+            }
+        }
+        return builder.buildFuture();
     }
 
     private static @org.jetbrains.annotations.Nullable Player requirePlayer(@NotNull CommandSender sender) {

@@ -98,7 +98,7 @@ public final class ArenaDashboardGui implements SetupMenuHolder {
             player.closeInventory();
             if (event.isRightClick()) {
                 ArenaChecklistGui.open(player, arena, arenaManager, setupManager, scheduler, configSupplier);
-            } else {
+            } else if (setupManager.canEnterSetup(player, arena)) {
                 setupManager.enterSetup(player, arena);
             }
         });

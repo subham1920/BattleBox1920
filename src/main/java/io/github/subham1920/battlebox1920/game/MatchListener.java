@@ -6,6 +6,11 @@ import io.github.subham1920.battlebox1920.arena.CuboidRegion;
 import io.github.subham1920.battlebox1920.arena.TeamColor;
 import io.github.subham1920.battlebox1920.arena.reset.ArenaResetStrategy;
 import io.github.subham1920.battlebox1920.config.CenterMaterialType;
+import io.github.subham1920.battlebox1920.core.FoliaScheduler;
+import io.github.subham1920.battlebox1920.ui.ArenaSelectorGui;
+import io.github.subham1920.battlebox1920.ui.MatchHotbarItemType;
+import io.github.subham1920.battlebox1920.ui.MatchHotbarItems;
+import io.github.subham1920.battlebox1920.ui.SpectatorTeleporterGui;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.entity.AbstractArrow;
@@ -15,6 +20,7 @@ import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
@@ -23,9 +29,15 @@ import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -39,13 +51,19 @@ public final class MatchListener implements Listener {
 
     private final MatchManager matchManager;
     private final ArenaResetStrategy resetStrategy;
+    private final MatchHotbarItems hotbarItems;
+    private final FoliaScheduler scheduler;
 
     public MatchListener(
             @NotNull MatchManager matchManager,
-            @NotNull ArenaResetStrategy resetStrategy
+            @NotNull ArenaResetStrategy resetStrategy,
+            @NotNull MatchHotbarItems hotbarItems,
+            @NotNull FoliaScheduler scheduler
     ) {
         this.matchManager = Objects.requireNonNull(matchManager, "matchManager");
         this.resetStrategy = Objects.requireNonNull(resetStrategy, "resetStrategy");
+        this.hotbarItems = Objects.requireNonNull(hotbarItems, "hotbarItems");
+        this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
     }
 
     @EventHandler
@@ -226,6 +244,106 @@ public final class MatchListener implements Listener {
                 && matchManager.matchForPlayer(player.getUniqueId()).isPresent()) {
             event.setCancelled(true);
             player.setFoodLevel(20);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onHotbarInteract(@NotNull PlayerInteractEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND) {
+            return;
+        }
+        Action action = event.getAction();
+        if (action != Action.RIGHT_CLICK_AIR && action != Action.RIGHT_CLICK_BLOCK) {
+            return;
+        }
+        MatchHotbarItemType type = hotbarItems.identify(event.getItem()).orElse(null);
+        if (type == null) {
+            return;
+        }
+        Player player = event.getPlayer();
+        BattleBoxMatch match = matchManager.matchForPlayer(player.getUniqueId()).orElse(null);
+        if (match == null) {
+            return;
+        }
+        event.setCancelled(true);
+        triggerHotbarAction(player, match, type);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onInventoryClick(@NotNull InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)) {
+            return;
+        }
+        Inventory top = event.getView().getTopInventory();
+        InventoryHolder holder = top.getHolder();
+        if (holder instanceof SpectatorTeleporterGui gui) {
+            event.setCancelled(true);
+            if (event.getClickedInventory() != null && event.getClickedInventory().equals(top)) {
+                gui.handleClick(event, player);
+            }
+            return;
+        }
+        if (holder instanceof ArenaSelectorGui gui) {
+            event.setCancelled(true);
+            if (event.getClickedInventory() != null && event.getClickedInventory().equals(top)) {
+                gui.handleClick(event, player);
+            }
+            return;
+        }
+
+        BattleBoxMatch match = matchManager.matchForPlayer(player.getUniqueId()).orElse(null);
+        if (match == null) {
+            return;
+        }
+        MatchHotbarItemType clickedType = hotbarItems.identify(event.getCurrentItem()).orElse(null);
+        MatchHotbarItemType hotbarSwapType = event.getHotbarButton() >= 0
+                ? hotbarItems.identify(player.getInventory().getItem(event.getHotbarButton())).orElse(null)
+                : null;
+        if (clickedType != null || hotbarSwapType != null || match.state() != MatchState.ACTIVE) {
+            if (holder != null && !(holder instanceof Player)) {
+                if (clickedType != null || hotbarSwapType != null) {
+                    event.setCancelled(true);
+                }
+                return;
+            }
+            event.setCancelled(true);
+            if (clickedType != null
+                    && event.getClickedInventory() != null
+                    && event.getClickedInventory().equals(player.getInventory())) {
+                triggerHotbarAction(player, match, clickedType);
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onInventoryDrag(@NotNull InventoryDragEvent event) {
+        InventoryHolder holder = event.getView().getTopInventory().getHolder();
+        if (holder instanceof SpectatorTeleporterGui || holder instanceof ArenaSelectorGui) {
+            event.setCancelled(true);
+            return;
+        }
+        if (!(event.getWhoClicked() instanceof Player player)) {
+            return;
+        }
+        if (hotbarItems.identify(event.getOldCursor()).isPresent()) {
+            event.setCancelled(true);
+            return;
+        }
+        BattleBoxMatch match = matchManager.matchForPlayer(player.getUniqueId()).orElse(null);
+        if (match != null && match.state() != MatchState.ACTIVE) {
+            event.setCancelled(true);
+        }
+    }
+
+    private void triggerHotbarAction(
+            @NotNull Player player,
+            @NotNull BattleBoxMatch match,
+            @NotNull MatchHotbarItemType type
+    ) {
+        switch (type) {
+            case SELECT_KIT -> match.openKitSelector(player);
+            case SPECTATE_PLAYER -> SpectatorTeleporterGui.open(player, match, scheduler);
+            case LEAVE_MATCH -> matchManager.leaveMatch(player);
         }
     }
 
