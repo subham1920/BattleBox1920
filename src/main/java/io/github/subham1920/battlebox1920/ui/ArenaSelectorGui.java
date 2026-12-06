@@ -20,8 +20,10 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,20 +43,24 @@ public final class ArenaSelectorGui implements InventoryHolder {
     private final ArenaManager arenaManager;
     private final MatchManager matchManager;
     private final Supplier<BattleBoxConfig> configSupplier;
+    private final @Nullable GameModeType modeFilter;
     private final Map<Integer, String> slotToArenaId = new HashMap<>();
 
     private ArenaSelectorGui(
             @NotNull ArenaManager arenaManager,
             @NotNull MatchManager matchManager,
-            @NotNull Supplier<BattleBoxConfig> configSupplier
+            @NotNull Supplier<BattleBoxConfig> configSupplier,
+            @Nullable GameModeType modeFilter
     ) {
         this.arenaManager = Objects.requireNonNull(arenaManager, "arenaManager");
         this.matchManager = Objects.requireNonNull(matchManager, "matchManager");
         this.configSupplier = Objects.requireNonNull(configSupplier, "configSupplier");
+        this.modeFilter = modeFilter;
+        String suffix = modeFilter == null ? "" : " (" + (modeFilter == GameModeType.STANDALONE_4V4 ? "4v4" : "4x4") + ")";
         this.inventory = Bukkit.createInventory(
                 this,
                 SIZE,
-                SetupMessages.parse("<gradient:#ff5555:#ffaa00><bold>Play Battle Box</bold></gradient>")
+                SetupMessages.parse("<gradient:#ff5555:#ffaa00><bold>Play Battle Box</bold></gradient><gray>" + suffix + "</gray>")
         );
         populate();
     }
@@ -65,7 +71,17 @@ public final class ArenaSelectorGui implements InventoryHolder {
             @NotNull MatchManager matchManager,
             @NotNull Supplier<BattleBoxConfig> configSupplier
     ) {
-        ArenaSelectorGui gui = new ArenaSelectorGui(arenaManager, matchManager, configSupplier);
+        open(player, arenaManager, matchManager, configSupplier, null);
+    }
+
+    public static void open(
+            @NotNull Player player,
+            @NotNull ArenaManager arenaManager,
+            @NotNull MatchManager matchManager,
+            @NotNull Supplier<BattleBoxConfig> configSupplier,
+            @Nullable GameModeType modeFilter
+    ) {
+        ArenaSelectorGui gui = new ArenaSelectorGui(arenaManager, matchManager, configSupplier, modeFilter);
         player.openInventory(gui.inventory);
     }
 
@@ -82,7 +98,22 @@ public final class ArenaSelectorGui implements InventoryHolder {
         }
         if (slot == QUICK_JOIN_SLOT) {
             player.closeInventory();
-            matchManager.joinArena(player, null);
+            if (modeFilter == null) {
+                matchManager.joinArena(player, null);
+                return;
+            }
+            String bestId = arenaManager.readyArenas().stream()
+                    .filter(a -> a.gameMode() == modeFilter)
+                    .filter(a -> matchManager.matchForArena(a.id()).map(BattleBoxMatch::canJoin).orElse(true))
+                    .max(Comparator.comparingInt(a -> matchManager.matchForArena(a.id()).map(BattleBoxMatch::playerCount).orElse(0)))
+                    .map(ArenaDefinition::id)
+                    .orElse(null);
+            if (bestId == null) {
+                SetupMessages.send(player, "<red>No joinable <yellow><mode></yellow> arenas are available right now.</red>",
+                        Placeholder.unparsed("mode", modeFilter == GameModeType.STANDALONE_4V4 ? "4v4" : "4x4"));
+            } else {
+                matchManager.joinArena(player, bestId);
+            }
             return;
         }
         String arenaId = slotToArenaId.get(slot);
@@ -98,7 +129,9 @@ public final class ArenaSelectorGui implements InventoryHolder {
             inventory.setItem(slot, filler);
         }
 
-        List<ArenaDefinition> ready = arenaManager.readyArenas();
+        List<ArenaDefinition> ready = arenaManager.readyArenas().stream()
+                .filter(arena -> modeFilter == null || arena.gameMode() == modeFilter)
+                .toList();
         int teamCap = Math.max(1, configSupplier.get().rules().teamSize());
         int limit = Math.min(ready.size(), 45);
 

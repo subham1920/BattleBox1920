@@ -3,7 +3,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/subham1920/BattleBox1920/ci.yml?branch=main&label=CI)](.github/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Modrinth](https://img.shields.io/badge/Modrinth-placeholder-brightgreen)](#)
-[![bStats](https://img.shields.io/badge/bStats-placeholder-blue)](#)
+[![bStats](https://img.shields.io/badge/bStats-35914-blue)](https://bstats.org/plugin/bukkit/BattleBox1920/35914)
 
 An open-source, **Folia-safe** Paper/Purpur Minecraft minigame plugin recreating **MCC Island Battle Box** using vanilla-only visuals, Adventure/MiniMessage formatting, and modern Paper APIs.
 
@@ -41,7 +41,8 @@ Eliminated players enter **Adventure-Flight Spectator** mode (`GameMode.ADVENTUR
 ## Commands
 | Command | Description | Permission |
 | --- | --- | --- |
-| `/bb play` / `/bb gui` | Open the Arena Selector & Quick Join GUI | Everyone |
+| `/bb play [4v4\|4x4]` / `/bb gui` | Open the Arena Selector & Quick Join GUI (optionally filtered by mode) | Everyone |
+| `/bb list` / `/bb arenas` | List Battle Box arenas with live status and clickable join/edit actions | Everyone |
 | `/bb join [arenaId]` | Join a Battle Box match | Everyone |
 | `/bb leave` | Leave your current match permanently | Everyone |
 | `/bb rejoin` | Reconnect to an interrupted match within the grace period | Everyone |

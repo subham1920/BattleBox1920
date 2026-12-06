@@ -11,8 +11,11 @@ import io.github.subham1920.battlebox1920.BattleBox1920Plugin;
 import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
 import io.github.subham1920.battlebox1920.arena.ArenaManager;
 import io.github.subham1920.battlebox1920.arena.ArenaValidationResult;
+import io.github.subham1920.battlebox1920.arena.TeamColor;
+import io.github.subham1920.battlebox1920.config.GameModeType;
 import io.github.subham1920.battlebox1920.game.BattleBoxMatch;
 import io.github.subham1920.battlebox1920.game.MatchManager;
+import io.github.subham1920.battlebox1920.game.MatchState;
 import io.github.subham1920.battlebox1920.item.CustomItemDefinition;
 import io.github.subham1920.battlebox1920.item.CustomItemFactory;
 import io.github.subham1920.battlebox1920.item.CustomItemRegistry;
@@ -123,9 +126,27 @@ public final class BattleBoxCommand {
                             return Command.SINGLE_SUCCESS;
                         }))
                 .then(Commands.literal("play")
-                        .executes(ctx -> openPlayGui(ctx.getSource().getSender())))
+                        .executes(ctx -> openPlayGui(ctx.getSource().getSender(), null))
+                        .then(Commands.argument("mode", StringArgumentType.word())
+                                .suggests((ctx, builder) -> {
+                                    String remaining = builder.getRemainingLowerCase();
+                                    for (String mode : List.of("4v4", "4x4")) {
+                                        if (mode.startsWith(remaining)) {
+                                            builder.suggest(mode);
+                                        }
+                                    }
+                                    return builder.buildFuture();
+                                })
+                                .executes(ctx -> openPlayGui(
+                                        ctx.getSource().getSender(),
+                                        StringArgumentType.getString(ctx, "mode")
+                                ))))
                 .then(Commands.literal("gui")
-                        .executes(ctx -> openPlayGui(ctx.getSource().getSender())))
+                        .executes(ctx -> openPlayGui(ctx.getSource().getSender(), null)))
+                .then(Commands.literal("list")
+                        .executes(ctx -> listArenas(ctx.getSource().getSender())))
+                .then(Commands.literal("arenas")
+                        .executes(ctx -> listArenas(ctx.getSource().getSender())))
                 .then(Commands.literal("kit")
                         .executes(ctx -> {
                             Player player = requirePlayer(ctx.getSource().getSender());
@@ -436,12 +457,91 @@ public final class BattleBoxCommand {
         return Command.SINGLE_SUCCESS;
     }
 
-    private int openPlayGui(@NotNull CommandSender sender) {
+    private int openPlayGui(@NotNull CommandSender sender, @org.jetbrains.annotations.Nullable String modeArg) {
         Player player = requirePlayer(sender);
-        if (player != null) {
-            ArenaSelectorGui.open(player, arenaManager, matchManager, matchManager.configSupplier());
+        if (player == null) {
+            return Command.SINGLE_SUCCESS;
+        }
+        GameModeType filter = null;
+        if (modeArg != null && !modeArg.isBlank()) {
+            filter = parseModeFilter(modeArg);
+            if (filter == null) {
+                SetupMessages.send(player, "<red>Unknown mode <yellow><mode></yellow>. Use <white>4v4</white> or <white>4x4</white>.</red>",
+                        Placeholder.unparsed("mode", modeArg));
+                return Command.SINGLE_SUCCESS;
+            }
+        }
+        ArenaSelectorGui.open(player, arenaManager, matchManager, matchManager.configSupplier(), filter);
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int listArenas(@NotNull CommandSender sender) {
+        boolean isAdminOrConsole = !(sender instanceof Player) || sender.hasPermission(ADMIN_PERMISSION);
+        boolean isPlayer = sender instanceof Player;
+        List<ArenaDefinition> arenas = isAdminOrConsole ? arenaManager.all() : arenaManager.readyArenas();
+        if (arenas.isEmpty()) {
+            SetupMessages.send(sender, isAdminOrConsole
+                    ? "<yellow>No arenas configured yet. Use <white>/bb setup</white> to create one.</yellow>"
+                    : "<yellow>No Battle Box arenas are currently enabled.</yellow>");
+            return Command.SINGLE_SUCCESS;
+        }
+
+        int teamCap = Math.max(1, matchManager.configSupplier().get().rules().teamSize());
+        SetupMessages.send(sender, "<gold><bold>Battle Box Arenas (<count>)</bold></gold>",
+                Placeholder.unparsed("count", String.valueOf(arenas.size())));
+
+        for (ArenaDefinition arena : arenas) {
+            String modeTag = arena.gameMode() == GameModeType.STANDALONE_4V4 ? "4v4" : "4x4";
+            ArenaValidationResult validation = arena.validate();
+            BattleBoxMatch match = matchManager.matchForArena(arena.id()).orElse(null);
+
+            String statusPart;
+            if (!validation.valid()) {
+                statusPart = "<yellow>INCOMPLETE (" + validation.missingChecks().size() + " missing)</yellow>";
+            } else if (!arena.enabled()) {
+                statusPart = "<gray>DISABLED</gray>";
+            } else {
+                MatchState state = match != null ? match.state() : MatchState.WAITING;
+                int count = match != null ? match.playerCount() : 0;
+                int max = match != null ? match.maxPlayers() : TeamColor.requiredTeams(arena.gameMode()).size() * teamCap;
+                String stateLabel = switch (state) {
+                    case WAITING -> "<green>WAITING</green>";
+                    case STARTING -> "<gold>STARTING</gold>";
+                    case KIT_SELECTION, ACTIVE, ROUND_END -> "<red>IN GAME</red>";
+                    case MATCH_END, RESETTING -> "<yellow>RESETTING</yellow>";
+                };
+                statusPart = stateLabel + " <white>" + count + "/" + max + "</white>";
+            }
+
+            String safeId = arena.id();
+            String linePrefix = "<dark_gray>•</dark_gray> <white><bold><name></bold></white> <dark_gray>(</dark_gray><gray><id></gray><dark_gray>)</dark_gray> "
+                    + "<dark_gray>[</dark_gray><aqua>" + modeTag + "</aqua><dark_gray>]</dark_gray> " + statusPart;
+
+            if (isPlayer && arena.isReadyAndEnabled()) {
+                linePrefix = "<click:run_command:'/bb join " + safeId + "'><hover:show_text:'<green>Click to join " + safeId + "</green>'>"
+                        + linePrefix + "</hover></click>";
+            }
+            if (isPlayer && isAdminOrConsole) {
+                linePrefix = linePrefix + " <click:run_command:'/bb edit " + safeId + "'><hover:show_text:'<yellow>Click to edit "
+                        + safeId + "</yellow>'><yellow>[Edit]</yellow></hover></click>";
+            }
+
+            SetupMessages.sendRaw(
+                    sender,
+                    linePrefix,
+                    Placeholder.unparsed("name", arena.displayName()),
+                    Placeholder.unparsed("id", safeId)
+            );
         }
         return Command.SINGLE_SUCCESS;
+    }
+
+    private static @org.jetbrains.annotations.Nullable GameModeType parseModeFilter(@NotNull String raw) {
+        return switch (raw.trim().toLowerCase(Locale.ROOT)) {
+            case "4v4", "standalone", "standalone_4v4" -> GameModeType.STANDALONE_4V4;
+            case "4x4", "round_robin", "round_robin_4x4" -> GameModeType.ROUND_ROBIN_4X4;
+            default -> null;
+        };
     }
 
     private void enterArenaEdit(@NotNull Player player, @NotNull String arenaId) {

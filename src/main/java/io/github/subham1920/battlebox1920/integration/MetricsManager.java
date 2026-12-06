@@ -17,10 +17,9 @@ import java.util.function.Supplier;
 public final class MetricsManager {
 
     /**
-     * TODO: replace with real bStats plugin ID before publishing.
-     * Metrics remain disabled while this placeholder is {@code <= 0}.
+     * Registered bStats plugin ID for BattleBox1920.
      */
-    public static final int BSTATS_PLUGIN_ID = 0;
+    public static final int BSTATS_PLUGIN_ID = 35914;
 
     private final JavaPlugin plugin;
     private final Supplier<BattleBoxConfig> configSupplier;
