@@ -13,7 +13,9 @@ import io.github.subham1920.battlebox1920.arena.TeamColor;
 import io.github.subham1920.battlebox1920.arena.reset.ArenaResetStrategy;
 import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
 import io.github.subham1920.battlebox1920.config.GameModeType;
+import io.github.subham1920.battlebox1920.config.ScoreboardConfig;
 import io.github.subham1920.battlebox1920.config.ServerMode;
+import io.github.subham1920.battlebox1920.config.TabConfig;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.item.CustomItemRegistry;
 import io.github.subham1920.battlebox1920.item.TimedOrbManager;
@@ -39,6 +41,7 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -49,10 +52,12 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
@@ -78,9 +83,12 @@ public final class BattleBoxMatch {
     private final StatsRepository statsRepository;
     private final MatchHotbarItems hotbarItems;
     private final RejoinRegistry rejoinRegistry;
+    private final PendingSnapshotStore<MatchPlayerState.PlayerSnapshot> pendingSnapshotStore;
+    private final SpectatorManager spectatorManager;
     private final MatchHudManager hudManager;
     private final Logger logger;
     private final Consumer<UUID> onPlayerRemoved;
+    private final Consumer<String> onArenaStatusChanged;
 
     private final TeamRoster roster = new TeamRoster();
     private final ConcurrentHashMap<UUID, MatchPlayerState> playerStates = new ConcurrentHashMap<>();
@@ -97,9 +105,12 @@ public final class BattleBoxMatch {
     private @Nullable ScheduledTask tickTask;
 
     public BattleBoxMatch(
+            @NotNull Plugin plugin,
             @NotNull ArenaDefinition arena,
             @NotNull FoliaScheduler scheduler,
             @NotNull Supplier<BattleBoxConfig> configSupplier,
+            @NotNull Supplier<ScoreboardConfig> scoreboardConfigSupplier,
+            @NotNull Supplier<TabConfig> tabConfigSupplier,
             @NotNull ArenaResetStrategy resetStrategy,
             @NotNull TimedOrbManager timedOrbManager,
             @NotNull CustomItemRegistry itemRegistry,
@@ -108,9 +119,12 @@ public final class BattleBoxMatch {
             @NotNull StatsRepository statsRepository,
             @NotNull MatchHotbarItems hotbarItems,
             @NotNull RejoinRegistry rejoinRegistry,
+            @NotNull PendingSnapshotStore<MatchPlayerState.PlayerSnapshot> pendingSnapshotStore,
             @NotNull Logger logger,
-            @NotNull Consumer<UUID> onPlayerRemoved
+            @NotNull Consumer<UUID> onPlayerRemoved,
+            @NotNull Consumer<String> onArenaStatusChanged
     ) {
+        Objects.requireNonNull(plugin, "plugin");
         this.arena = Objects.requireNonNull(arena, "arena");
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
         this.configSupplier = Objects.requireNonNull(configSupplier, "configSupplier");
@@ -122,8 +136,10 @@ public final class BattleBoxMatch {
         this.statsRepository = Objects.requireNonNull(statsRepository, "statsRepository");
         this.hotbarItems = Objects.requireNonNull(hotbarItems, "hotbarItems");
         this.rejoinRegistry = Objects.requireNonNull(rejoinRegistry, "rejoinRegistry");
+        this.pendingSnapshotStore = Objects.requireNonNull(pendingSnapshotStore, "pendingSnapshotStore");
         this.logger = Objects.requireNonNull(logger, "logger");
         this.onPlayerRemoved = Objects.requireNonNull(onPlayerRemoved, "onPlayerRemoved");
+        this.onArenaStatusChanged = Objects.requireNonNull(onArenaStatusChanged, "onArenaStatusChanged");
 
         CuboidRegion center = arena.centerRegion() != null
                 ? arena.centerRegion()
@@ -133,8 +149,13 @@ public final class BattleBoxMatch {
         for (TeamColor color : TeamColor.values()) {
             teamScores.put(color, 0);
         }
-        this.hudManager = new MatchHudManager(scheduler);
+        this.spectatorManager = new SpectatorManager(plugin, scheduler, hotbarItems);
+        this.hudManager = new MatchHudManager(scheduler, scoreboardConfigSupplier, tabConfigSupplier);
         this.totalRounds = resolveRoundCount(arena, configSupplier.get());
+    }
+
+    public boolean isSpectating(@NotNull UUID playerId) {
+        return spectatorManager.isSpectating(playerId);
     }
 
     public @NotNull ArenaDefinition arena() {
@@ -251,6 +272,7 @@ public final class BattleBoxMatch {
             totalPhaseSeconds = LOBBY_COUNTDOWN_SECONDS;
         }
         refreshHud();
+        notifySignUpdate();
         return true;
     }
 
@@ -261,17 +283,26 @@ public final class BattleBoxMatch {
         }
         roster.remove(player.getUniqueId());
         kitTracker.releasePlayer(player.getUniqueId());
+        pendingSnapshotStore.remove(player.getUniqueId());
         onPlayerRemoved.accept(player.getUniqueId());
 
         if (!shuttingDown) {
-            hudManager.detachPlayer(player);
+            ServerMode serverMode = configSupplier.get().serverMode();
+            hudManager.detachPlayer(player, serverMode);
             MatchPlayerState.PlayerSnapshot snapshot = removed.preMatchSnapshot();
-            if (snapshot != null && configSupplier.get().serverMode() == ServerMode.MULTI_ARENA) {
+            if (snapshot != null && serverMode == ServerMode.MULTI_ARENA) {
                 player.teleportAsync(snapshot.location()).thenRun(() -> scheduler.runForEntity(player, () -> {
                     if (player.isOnline()) {
+                        spectatorManager.restoreCombatOrLobbyState(player, playerStates.keySet(), snapshot.gameMode());
                         snapshot.restoreTo(player);
                     }
                 }, null));
+            } else {
+                scheduler.runForEntity(player, () -> {
+                    if (player.isOnline()) {
+                        spectatorManager.restoreCombatOrLobbyState(player, playerStates.keySet(), GameMode.ADVENTURE);
+                    }
+                }, null);
             }
             broadcast("<yellow><player></yellow> <gray>left the match.</gray>",
                     Placeholder.unparsed("player", player.getName()));
@@ -294,6 +325,7 @@ public final class BattleBoxMatch {
                 endMatch();
             }
             refreshHud();
+            notifySignUpdate();
         }
     }
 
@@ -340,6 +372,7 @@ public final class BattleBoxMatch {
             return;
         }
         refreshHud();
+        notifySignUpdate();
     }
 
     public synchronized boolean rejoinPlayer(@NotNull Player player, @NotNull RejoinSession session) {
@@ -352,6 +385,7 @@ public final class BattleBoxMatch {
         }
 
         mp.setDisconnected(false);
+        pendingSnapshotStore.remove(player.getUniqueId());
         if (session.kitId() != null && kitTracker.getSelectedKitId(player.getUniqueId()).isEmpty()) {
             kitTracker.selectKit(mp.team(), player.getUniqueId(), session.kitId());
         }
@@ -369,8 +403,7 @@ public final class BattleBoxMatch {
                 if (!player.isOnline()) {
                     return;
                 }
-                resetPlayerVitals(player, GameMode.SPECTATOR);
-                hotbarItems.giveSpectatorHotbar(player);
+                spectatorManager.applySpectatorState(player, playerStates.keySet(), true);
                 hudManager.attachPlayer(player);
                 SetupMessages.send(player, "<aqua>Reconnected! You will spawn in the next round.</aqua>");
             }, null));
@@ -383,6 +416,7 @@ public final class BattleBoxMatch {
                 if (!player.isOnline()) {
                     return;
                 }
+                spectatorManager.restoreCombatOrLobbyState(player, playerStates.keySet(), GameMode.ADVENTURE);
                 resetPlayerVitals(player, GameMode.ADVENTURE);
                 hotbarItems.giveKitSelectionHotbar(player);
                 hudManager.attachPlayer(player);
@@ -396,8 +430,7 @@ public final class BattleBoxMatch {
                 if (!player.isOnline()) {
                     return;
                 }
-                resetPlayerVitals(player, GameMode.SPECTATOR);
-                hotbarItems.giveWaitingHotbar(player);
+                spectatorManager.applySpectatorState(player, playerStates.keySet(), false);
                 hudManager.attachPlayer(player);
                 SetupMessages.send(player, "<green>Reconnected! Next round starting momentarily.</green>");
             }, null));
@@ -406,6 +439,7 @@ public final class BattleBoxMatch {
         broadcast("<green><player></green> <gray>reconnected to the match.</gray>",
                 Placeholder.unparsed("player", player.getName()));
         refreshHud();
+        notifySignUpdate();
         return true;
     }
 
@@ -417,6 +451,7 @@ public final class BattleBoxMatch {
         if (rejoinRegistry.peekValid(playerId).isPresent()) {
             return;
         }
+        storePendingSnapshotIfDisconnected(mp);
         playerStates.remove(playerId);
         roster.remove(playerId);
         kitTracker.releasePlayer(playerId);
@@ -434,6 +469,7 @@ public final class BattleBoxMatch {
             broadcast("<yellow>All opposing players timed out — concluding match.</yellow>");
             endMatch();
         }
+        notifySignUpdate();
     }
 
     public synchronized void abortAndRestore(@NotNull String reasonMessage) {
@@ -443,42 +479,55 @@ public final class BattleBoxMatch {
         broadcast(reasonMessage);
 
         BattleBoxConfig config = configSupplier.get();
-        for (UUID uuid : List.copyOf(playerStates.keySet())) {
+        List<UUID> participantsSnapshot = List.copyOf(playerStates.keySet());
+        for (UUID uuid : participantsSnapshot) {
             MatchPlayerState mp = playerStates.remove(uuid);
             roster.remove(uuid);
             onPlayerRemoved.accept(uuid);
             Player player = Bukkit.getPlayer(uuid);
             if (player != null && player.isOnline()) {
-                hudManager.detachPlayer(player);
+                hudManager.detachPlayer(player, config.serverMode());
                 if (mp != null && mp.preMatchSnapshot() != null && config.serverMode() == ServerMode.MULTI_ARENA) {
                     player.teleportAsync(mp.preMatchSnapshot().location())
                             .thenRun(() -> scheduler.runForEntity(player, () -> {
                                 if (player.isOnline()) {
+                                    spectatorManager.restoreCombatOrLobbyState(player, participantsSnapshot, mp.preMatchSnapshot().gameMode());
                                     mp.preMatchSnapshot().restoreTo(player);
                                 }
                             }, null));
                 } else if (config.serverMode() == ServerMode.DEDICATED) {
                     World world = Bukkit.getWorld(arena.worldName());
                     SpawnPoint lobby = arena.lobbySpawn();
+                    Runnable resetEntity = () -> {
+                        if (player.isOnline()) {
+                            spectatorManager.restoreCombatOrLobbyState(player, participantsSnapshot, GameMode.ADVENTURE);
+                            resetPlayerVitals(player, GameMode.ADVENTURE);
+                            player.getInventory().clear();
+                            player.getInventory().setArmorContents(new ItemStack[4]);
+                        }
+                    };
                     if (world != null && lobby != null) {
                         player.teleportAsync(lobby.toLocation(world))
-                                .thenRun(() -> scheduler.runForEntity(player, () -> {
-                                    if (player.isOnline()) {
-                                        resetPlayerVitals(player, GameMode.ADVENTURE);
-                                        player.getInventory().clear();
-                                        player.getInventory().setArmorContents(new ItemStack[4]);
-                                    }
-                                }, null));
+                                .thenRun(() -> scheduler.runForEntity(player, resetEntity, null));
+                    } else {
+                        scheduler.runForEntity(player, resetEntity, null);
                     }
                 }
+            } else if (mp != null) {
+                storePendingSnapshotIfDisconnected(mp);
             }
         }
+        spectatorManager.clearTracking();
         currentRound = 0;
         secondsLeft = 0;
         totalPhaseSeconds = 0;
         startedWithMultipleTeams = false;
         state = MatchState.RESETTING;
-        resetStrategy.resetArena(arena).thenRun(() -> scheduler.runGlobal(() -> state = MatchState.WAITING));
+        notifySignUpdate();
+        resetStrategy.resetArena(arena).thenRun(() -> scheduler.runGlobal(() -> {
+            state = MatchState.WAITING;
+            notifySignUpdate();
+        }));
     }
 
     public synchronized boolean forceStart() {
@@ -508,7 +557,13 @@ public final class BattleBoxMatch {
         centerTracker.recordPlacement(pos, placer.team());
         placer.addWoolPlaced();
         refreshHud();
-        centerTracker.checkFullCapture().ifPresent(winner -> endRound(winner, true));
+        Optional<TeamColor> fullWinner = centerTracker.checkFullCapture();
+        if (fullWinner.isPresent()) {
+            endRound(fullWinner.get(), true);
+        } else {
+            int owned = centerTracker.getBlockCounts().getOrDefault(placer.team(), 0);
+            hudManager.playCaptureTensionCue(playerStates.values(), placer.team(), owned, centerTracker.totalBlocks());
+        }
     }
 
     public synchronized void onCenterBlockBroken(@NotNull BlockPos pos) {
@@ -545,8 +600,7 @@ public final class BattleBoxMatch {
             if (!victim.isOnline()) {
                 return;
             }
-            resetPlayerVitals(victim, GameMode.SPECTATOR);
-            hotbarItems.giveSpectatorHotbar(victim);
+            spectatorManager.applySpectatorState(victim, playerStates.keySet(), true);
             victim.playSound(victim.getLocation(), Sound.ENTITY_PLAYER_DEATH, 0.8f, 1.0f);
         };
         if (world != null && specSpawn != null) {
@@ -567,21 +621,27 @@ public final class BattleBoxMatch {
         rejoinRegistry.clearArena(arena.id());
         timedOrbManager.cancelAllForArena(arena.id());
         kitTracker.clearAll();
-        for (UUID uuid : List.copyOf(playerStates.keySet())) {
+        ServerMode serverMode = configSupplier.get().serverMode();
+        List<UUID> participantsSnapshot = List.copyOf(playerStates.keySet());
+        for (UUID uuid : participantsSnapshot) {
             MatchPlayerState state = playerStates.remove(uuid);
             onPlayerRemoved.accept(uuid);
             Player player = Bukkit.getPlayer(uuid);
             if (player != null && player.isOnline()) {
-                hudManager.detachPlayer(player);
-                if (state != null && state.preMatchSnapshot() != null
-                        && configSupplier.get().serverMode() == ServerMode.MULTI_ARENA) {
+                hudManager.detachPlayer(player, serverMode);
+                if (state != null && state.preMatchSnapshot() != null && serverMode == ServerMode.MULTI_ARENA) {
+                    spectatorManager.restoreCombatOrLobbyState(player, participantsSnapshot, state.preMatchSnapshot().gameMode());
                     player.teleportAsync(state.preMatchSnapshot().location());
                     state.preMatchSnapshot().restoreTo(player);
+                } else {
+                    spectatorManager.restoreCombatOrLobbyState(player, participantsSnapshot, GameMode.ADVENTURE);
                 }
             }
         }
+        spectatorManager.clearTracking();
         roster.clear();
         state = MatchState.WAITING;
+        notifySignUpdate();
     }
 
     private synchronized void onSecondTick() {
@@ -719,6 +779,7 @@ public final class BattleBoxMatch {
                 if (!player.isOnline()) {
                     return;
                 }
+                spectatorManager.restoreCombatOrLobbyState(player, playerStates.keySet(), GameMode.ADVENTURE);
                 resetPlayerVitals(player, GameMode.ADVENTURE);
                 hotbarItems.giveKitSelectionHotbar(player);
                 KitSelectorGui.open(player, arena, mp.team(), kitManager, kitTracker, itemRegistry);
@@ -732,7 +793,9 @@ public final class BattleBoxMatch {
         }
 
         broadcast("<aqua><bold>Round " + currentRound + "/" + totalRounds + "</bold></aqua> <gray>— Choose your kit!</gray>");
+        broadcastRaw("<click:run_command:'/bb kit'><hover:show_text:'<yellow>Click to open the Kit Selector</yellow>'><yellow><bold>[Click to Re-open Kit Menu]</bold></yellow></hover></click>");
         refreshHud();
+        notifySignUpdate();
     }
 
     private synchronized void startActiveRound() {
@@ -755,6 +818,7 @@ public final class BattleBoxMatch {
                     .orElse(null);
             scheduler.runForEntity(player, () -> {
                 player.closeInventory();
+                spectatorManager.syncVisibilityForAlivePlayer(player, playerStates.keySet());
                 resetPlayerVitals(player, GameMode.SURVIVAL);
                 if (kit != null) {
                     loadoutApplier.applyLoadout(
@@ -778,6 +842,7 @@ public final class BattleBoxMatch {
                 1.2f
         );
         refreshHud();
+        notifySignUpdate();
     }
 
     private synchronized void endRound(@Nullable TeamColor winningTeam, boolean fullCapture) {
@@ -852,6 +917,7 @@ public final class BattleBoxMatch {
             broadcast("<yellow>Round " + currentRound + " ended in a draw!</yellow>");
         }
         refreshHud();
+        notifySignUpdate();
     }
 
     private synchronized void endMatch() {
@@ -868,6 +934,7 @@ public final class BattleBoxMatch {
                 continue;
             }
             if (mp.isDisconnected()) {
+                storePendingSnapshotIfDisconnected(mp);
                 playerStates.remove(uuid);
                 roster.remove(uuid);
                 kitTracker.releasePlayer(uuid);
@@ -908,6 +975,7 @@ public final class BattleBoxMatch {
                     Placeholder.unparsed("name", top.name()));
         }
         refreshHud();
+        notifySignUpdate();
     }
 
     private synchronized void finishAndResetMatch() {
@@ -915,30 +983,43 @@ public final class BattleBoxMatch {
         rejoinRegistry.clearArena(arena.id());
         timedOrbManager.cancelAllForArena(arena.id());
         kitTracker.clearAll();
+        notifySignUpdate();
 
         BattleBoxConfig config = configSupplier.get();
         resetStrategy.resetArena(arena).thenRun(() -> scheduler.runGlobal(() -> {
+            List<UUID> participantsSnapshot = List.copyOf(playerStates.keySet());
             if (config.serverMode() == ServerMode.MULTI_ARENA) {
-                for (UUID uuid : List.copyOf(playerStates.keySet())) {
+                for (UUID uuid : participantsSnapshot) {
                     MatchPlayerState mp = playerStates.remove(uuid);
                     roster.remove(uuid);
                     onPlayerRemoved.accept(uuid);
                     Player player = Bukkit.getPlayer(uuid);
                     if (player != null && player.isOnline()) {
-                        hudManager.detachPlayer(player);
+                        hudManager.detachPlayer(player, config.serverMode());
                         if (mp != null && mp.preMatchSnapshot() != null) {
                             player.teleportAsync(mp.preMatchSnapshot().location())
                                     .thenRun(() -> scheduler.runForEntity(player, () -> {
                                         if (player.isOnline()) {
+                                            spectatorManager.restoreCombatOrLobbyState(player, participantsSnapshot, mp.preMatchSnapshot().gameMode());
                                             mp.preMatchSnapshot().restoreTo(player);
                                         }
                                     }, null));
+                        } else {
+                            scheduler.runForEntity(player, () -> {
+                                if (player.isOnline()) {
+                                    spectatorManager.restoreCombatOrLobbyState(player, participantsSnapshot, GameMode.ADVENTURE);
+                                }
+                            }, null);
                         }
+                    } else if (mp != null) {
+                        storePendingSnapshotIfDisconnected(mp);
                     }
                 }
+                spectatorManager.clearTracking();
                 state = MatchState.WAITING;
                 currentRound = 0;
                 startedWithMultipleTeams = false;
+                notifySignUpdate();
             } else {
                 // DEDICATED mode: keep players and start next match cycle
                 World world = Bukkit.getWorld(arena.worldName());
@@ -951,6 +1032,7 @@ public final class BattleBoxMatch {
                             if (!player.isOnline()) {
                                 return;
                             }
+                            spectatorManager.restoreCombatOrLobbyState(player, participantsSnapshot, GameMode.ADVENTURE);
                             resetPlayerVitals(player, GameMode.ADVENTURE);
                             player.getInventory().setArmorContents(new ItemStack[4]);
                             hotbarItems.giveWaitingHotbar(player);
@@ -963,6 +1045,7 @@ public final class BattleBoxMatch {
                         }
                     }
                 }
+                spectatorManager.clearTracking();
                 currentRound = 0;
                 if (roster.activeTeams().size() >= 2) {
                     state = MatchState.STARTING;
@@ -973,6 +1056,7 @@ public final class BattleBoxMatch {
                     secondsLeft = 0;
                 }
                 refreshHud();
+                notifySignUpdate();
             }
         }));
     }
@@ -1007,9 +1091,11 @@ public final class BattleBoxMatch {
     }
 
     private void refreshHud() {
-        Map<String, TeamColor> nameTeams = new HashMap<>();
-        for (MatchPlayerState mp : playerStates.values()) {
-            nameTeams.put(mp.name(), mp.team());
+        Set<UUID> spectatorIds = new HashSet<>();
+        for (UUID uuid : playerStates.keySet()) {
+            if (spectatorManager.isSpectating(uuid)) {
+                spectatorIds.add(uuid);
+            }
         }
         hudManager.updateAll(
                 arena.displayName(),
@@ -1018,11 +1104,12 @@ public final class BattleBoxMatch {
                 totalRounds,
                 secondsLeft,
                 totalPhaseSeconds,
+                maxPlayers(),
                 playerStates.values(),
                 Collections.unmodifiableMap(new EnumMap<>(teamScores)),
                 centerTracker.getBlockCounts(),
                 centerTracker.totalBlocks(),
-                nameTeams
+                spectatorIds
         );
     }
 
@@ -1031,6 +1118,15 @@ public final class BattleBoxMatch {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null && player.isOnline()) {
                 SetupMessages.send(player, miniMessage, resolvers);
+            }
+        }
+    }
+
+    private void broadcastRaw(@NotNull String miniMessage, net.kyori.adventure.text.minimessage.tag.resolver.TagResolver... resolvers) {
+        for (UUID uuid : playerStates.keySet()) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null && player.isOnline()) {
+                SetupMessages.sendRaw(player, miniMessage, resolvers);
             }
         }
     }
@@ -1052,6 +1148,19 @@ public final class BattleBoxMatch {
                             + "<gold>(+" + killPts + " pts)</gold>",
                     Placeholder.unparsed("victim", victimName),
                     Placeholder.unparsed("killer", killerState.name()));
+
+            Player killerPlayer = Bukkit.getPlayer(killerState.uuid());
+            if (killerPlayer != null && killerPlayer.isOnline()) {
+                scheduler.runForEntity(killerPlayer, () -> {
+                    if (killerPlayer.isOnline()) {
+                        killerPlayer.playSound(killerPlayer.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.25f);
+                        killerPlayer.sendActionBar(SetupMessages.parse(
+                                "<gold><bold>+" + killPts + " pts</bold></gold> <dark_gray>|</dark_gray> <gray>Eliminated</gray> <red><victim></red>",
+                                Placeholder.unparsed("victim", victimName)
+                        ));
+                    }
+                }, null);
+            }
         } else {
             broadcast("<color:" + victimState.team().textColor().asHexString() + "><victim></color> <gray>was eliminated.</gray>",
                     Placeholder.unparsed("victim", victimName));
@@ -1061,10 +1170,14 @@ public final class BattleBoxMatch {
     private void abortEmptyMatch() {
         MatchState previousState = state;
         rejoinRegistry.clearArena(arena.id());
+        for (MatchPlayerState mp : playerStates.values()) {
+            storePendingSnapshotIfDisconnected(mp);
+        }
         for (UUID uuid : List.copyOf(playerStates.keySet())) {
             onPlayerRemoved.accept(uuid);
         }
         playerStates.clear();
+        spectatorManager.clearTracking();
         roster.clear();
         kitTracker.clearAll();
         currentRound = 0;
@@ -1074,14 +1187,29 @@ public final class BattleBoxMatch {
         timedOrbManager.cancelAllForArena(arena.id());
         if (previousState != MatchState.WAITING && previousState != MatchState.STARTING) {
             state = MatchState.RESETTING;
+            notifySignUpdate();
             resetStrategy.resetArena(arena).thenRun(() -> scheduler.runGlobal(() -> {
                 if (playerStates.isEmpty()) {
                     state = MatchState.WAITING;
+                    notifySignUpdate();
                 }
             }));
         } else {
             state = MatchState.WAITING;
+            notifySignUpdate();
         }
+    }
+
+    private void storePendingSnapshotIfDisconnected(@NotNull MatchPlayerState mp) {
+        if (mp.isDisconnected()
+                && mp.preMatchSnapshot() != null
+                && configSupplier.get().serverMode() == ServerMode.MULTI_ARENA) {
+            pendingSnapshotStore.store(mp.uuid(), mp.preMatchSnapshot());
+        }
+    }
+
+    private void notifySignUpdate() {
+        onArenaStatusChanged.accept(arena.id());
     }
 
     private long connectedPlayerCount() {

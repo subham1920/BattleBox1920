@@ -43,6 +43,7 @@ public final class ArenaChecklistGui implements SetupMenuHolder {
     private static final int BACK_SLOT = 45;
     private static final int SETUP_TOOLS_SLOT = 47;
     private static final int EDIT_SETTINGS_SLOT = 49;
+    private static final int SAVE_AND_TEST_SLOT = 50;
     private static final int TOGGLE_ENABLE_SLOT = 51;
     private static final int DELETE_SLOT = 53;
 
@@ -134,6 +135,7 @@ public final class ArenaChecklistGui implements SetupMenuHolder {
                 player.closeInventory();
                 ArenaSettingsDialog.openEditDialog(player, arena, arenaManager, setupManager, scheduler, configSupplier);
             }
+            case SAVE_AND_TEST_SLOT -> saveAndTest(player);
             case TOGGLE_ENABLE_SLOT -> toggleEnable(player);
             case DELETE_SLOT -> DeleteConfirmGui.open(player, arena, arenaManager, setupManager, scheduler, configSupplier);
             default -> {
@@ -161,6 +163,26 @@ public final class ArenaChecklistGui implements SetupMenuHolder {
             open(player, saved, arenaManager, setupManager, scheduler, configSupplier);
         } catch (IOException ex) {
             SetupMessages.send(player, "<red>Failed to save arena state: <err></red>",
+                    Placeholder.unparsed("err", ex.getMessage() != null ? ex.getMessage() : "IO error"));
+        }
+    }
+
+    private void saveAndTest(@NotNull Player player) {
+        ArenaValidationResult validation = arena.validate();
+        if (!validation.valid()) {
+            return;
+        }
+        try {
+            ArenaDefinition saved = arenaManager.save(arena.withEnabled(true));
+            setupManager.updateWorkingArenaIfActive(player, saved);
+            if (setupManager.isInSetup(player)) {
+                setupManager.exitSetup(player, false);
+            }
+            player.closeInventory();
+            setupManager.launchQuickTest(player, saved.id());
+        } catch (IOException ex) {
+            SetupMessages.send(player, "<red>Failed to save arena <yellow><id></yellow>: <err></red>",
+                    Placeholder.unparsed("id", arena.id()),
                     Placeholder.unparsed("err", ex.getMessage() != null ? ex.getMessage() : "IO error"));
         }
     }
@@ -223,6 +245,18 @@ public final class ArenaChecklistGui implements SetupMenuHolder {
                 "<aqua><bold>Edit Arena Settings</bold></aqua>",
                 List.of("<gray>Opens Paper native Dialog form</gray>", "<gray>for mode, center, timers, etc.</gray>")
         ));
+
+        if (validation.valid()) {
+            inventory.setItem(SAVE_AND_TEST_SLOT, simpleItem(
+                    Material.EMERALD_BLOCK,
+                    "<green><bold>Save & Test</bold></green>",
+                    List.of(
+                            "<gray>Saves & enables this arena,</gray>",
+                            "<gray>exits setup mode, joins,</gray>",
+                            "<gray>and starts a solo test.</gray>"
+                    )
+            ));
+        }
 
         if (arena.enabled()) {
             inventory.setItem(TOGGLE_ENABLE_SLOT, simpleItem(

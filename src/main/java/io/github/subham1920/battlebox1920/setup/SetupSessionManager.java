@@ -33,6 +33,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -54,6 +55,7 @@ public final class SetupSessionManager {
     private final ConcurrentHashMap<UUID, SetupSession> sessions = new ConcurrentHashMap<>();
     private volatile Predicate<UUID> inMatchCheck = uuid -> false;
     private volatile Predicate<String> arenaBusyCheck = arenaId -> false;
+    private volatile BiConsumer<Player, String> quickTestCallback = (p, arenaId) -> { };
 
     public SetupSessionManager(
             @NotNull Plugin plugin,
@@ -74,6 +76,14 @@ public final class SetupSessionManager {
     ) {
         this.inMatchCheck = Objects.requireNonNull(inMatchCheck, "inMatchCheck");
         this.arenaBusyCheck = Objects.requireNonNull(arenaBusyCheck, "arenaBusyCheck");
+    }
+
+    public void setQuickTestCallback(@NotNull BiConsumer<Player, String> quickTestCallback) {
+        this.quickTestCallback = Objects.requireNonNull(quickTestCallback, "quickTestCallback");
+    }
+
+    public void launchQuickTest(@NotNull Player player, @NotNull String arenaId) {
+        quickTestCallback.accept(player, arenaId);
     }
 
     public boolean canEnterSetup(@NotNull Player player, @NotNull ArenaDefinition arena) {

@@ -4,7 +4,9 @@ import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
 import io.github.subham1920.battlebox1920.arena.ArenaManager;
 import io.github.subham1920.battlebox1920.arena.reset.ArenaResetStrategy;
 import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
+import io.github.subham1920.battlebox1920.config.ScoreboardConfig;
 import io.github.subham1920.battlebox1920.config.ServerMode;
+import io.github.subham1920.battlebox1920.config.TabConfig;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.item.CombatContext;
 import io.github.subham1920.battlebox1920.item.CustomItemRegistry;
@@ -17,6 +19,7 @@ import io.github.subham1920.battlebox1920.ui.MatchHotbarItems;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -26,6 +29,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.logging.Logger;
@@ -35,9 +39,12 @@ import java.util.logging.Logger;
  */
 public final class MatchManager implements CombatContext {
 
+    private final Plugin plugin;
     private final ArenaManager arenaManager;
     private final FoliaScheduler scheduler;
     private final Supplier<BattleBoxConfig> configSupplier;
+    private final Supplier<ScoreboardConfig> scoreboardConfigSupplier;
+    private final Supplier<TabConfig> tabConfigSupplier;
     private final ArenaResetStrategy resetStrategy;
     private final TimedOrbManager timedOrbManager;
     private final CustomItemRegistry itemRegistry;
@@ -51,11 +58,16 @@ public final class MatchManager implements CombatContext {
     private final ConcurrentHashMap<String, BattleBoxMatch> matchesByArena = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, BattleBoxMatch> matchByPlayer = new ConcurrentHashMap<>();
     private final RejoinRegistry rejoinRegistry = new RejoinRegistry();
+    private final PendingSnapshotStore<MatchPlayerState.PlayerSnapshot> pendingSnapshotRestores = new PendingSnapshotStore<>();
+    private volatile Consumer<String> arenaStatusListener = arenaId -> { };
 
     public MatchManager(
+            @NotNull Plugin plugin,
             @NotNull ArenaManager arenaManager,
             @NotNull FoliaScheduler scheduler,
             @NotNull Supplier<BattleBoxConfig> configSupplier,
+            @NotNull Supplier<ScoreboardConfig> scoreboardConfigSupplier,
+            @NotNull Supplier<TabConfig> tabConfigSupplier,
             @NotNull ArenaResetStrategy resetStrategy,
             @NotNull TimedOrbManager timedOrbManager,
             @NotNull CustomItemRegistry itemRegistry,
@@ -66,9 +78,12 @@ public final class MatchManager implements CombatContext {
             @NotNull Predicate<UUID> inSetupCheck,
             @NotNull Logger logger
     ) {
+        this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.arenaManager = Objects.requireNonNull(arenaManager, "arenaManager");
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
         this.configSupplier = Objects.requireNonNull(configSupplier, "configSupplier");
+        this.scoreboardConfigSupplier = Objects.requireNonNull(scoreboardConfigSupplier, "scoreboardConfigSupplier");
+        this.tabConfigSupplier = Objects.requireNonNull(tabConfigSupplier, "tabConfigSupplier");
         this.resetStrategy = Objects.requireNonNull(resetStrategy, "resetStrategy");
         this.timedOrbManager = Objects.requireNonNull(timedOrbManager, "timedOrbManager");
         this.itemRegistry = Objects.requireNonNull(itemRegistry, "itemRegistry");
@@ -78,6 +93,10 @@ public final class MatchManager implements CombatContext {
         this.hotbarItems = Objects.requireNonNull(hotbarItems, "hotbarItems");
         this.inSetupCheck = Objects.requireNonNull(inSetupCheck, "inSetupCheck");
         this.logger = Objects.requireNonNull(logger, "logger");
+    }
+
+    public void setArenaStatusListener(@NotNull Consumer<String> arenaStatusListener) {
+        this.arenaStatusListener = Objects.requireNonNull(arenaStatusListener, "arenaStatusListener");
     }
 
     public @NotNull Supplier<BattleBoxConfig> configSupplier() {
@@ -206,11 +225,31 @@ public final class MatchManager implements CombatContext {
             }
             scheduler.runForEntityDelayed(player, () -> {
                 if (player.isOnline() && rejoinRegistry.peekValid(player.getUniqueId()).isPresent()) {
-                    SetupMessages.send(player, "<yellow>You have an active Battle Box match! Run <white>/bb rejoin</white> to return.</yellow>");
+                    SetupMessages.send(
+                            player,
+                            "<yellow>You have an active Battle Box match! </yellow>"
+                                    + "<click:run_command:'/bb rejoin'><hover:show_text:'<green>Click to rejoin your Battle Box match</green>'>"
+                                    + "<green><bold>[Click to Rejoin]</bold></green></hover></click>"
+                    );
                 }
             }, null, 10L);
             if (cfg.serverMode() == ServerMode.DEDICATED) {
                 return;
+            }
+        } else {
+            MatchPlayerState.PlayerSnapshot pending = pendingSnapshotRestores.consume(player.getUniqueId());
+            if (pending != null) {
+                scheduler.runForEntityDelayed(player, () -> {
+                    if (!player.isOnline()) {
+                        return;
+                    }
+                    player.teleportAsync(pending.location()).thenRun(() -> scheduler.runForEntity(player, () -> {
+                        if (player.isOnline()) {
+                            pending.restoreTo(player);
+                            SetupMessages.send(player, "<gray>Your pre-match inventory and location have been restored.</gray>");
+                        }
+                    }, null));
+                }, null, 5L);
             }
         }
         if (cfg.serverMode() != ServerMode.DEDICATED) {
@@ -237,6 +276,13 @@ public final class MatchManager implements CombatContext {
         matchesByArena.clear();
         matchByPlayer.clear();
         rejoinRegistry.clearAll();
+        pendingSnapshotRestores.clear();
+    }
+
+    @Override
+    public boolean isSpectating(@NotNull UUID playerUuid) {
+        BattleBoxMatch match = matchByPlayer.get(playerUuid);
+        return match != null && match.isSpectating(playerUuid);
     }
 
     @Override
@@ -269,9 +315,12 @@ public final class MatchManager implements CombatContext {
 
     private @NotNull BattleBoxMatch getOrCreateMatch(@NotNull ArenaDefinition arena) {
         return matchesByArena.computeIfAbsent(arena.id(), ignored -> new BattleBoxMatch(
+                plugin,
                 arena,
                 scheduler,
                 configSupplier,
+                scoreboardConfigSupplier,
+                tabConfigSupplier,
                 resetStrategy,
                 timedOrbManager,
                 itemRegistry,
@@ -280,8 +329,10 @@ public final class MatchManager implements CombatContext {
                 statsRepositorySupplier.get(),
                 hotbarItems,
                 rejoinRegistry,
+                pendingSnapshotRestores,
                 logger,
-                matchByPlayer::remove
+                matchByPlayer::remove,
+                arenaId -> arenaStatusListener.accept(arenaId)
         ));
     }
 

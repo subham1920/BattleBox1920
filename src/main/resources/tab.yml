@@ -1,0 +1,22 @@
+# ==============================================================================
+# BattleBox1920 Custom Tablist & Nametag Prefix Configuration
+# Supports MiniMessage formatting and optional PlaceholderAPI placeholders.
+# Set enabled: false to let external TAB plugins manage the player list.
+# ==============================================================================
+
+enabled: true
+
+sort-by-team: true
+team-nametag-prefixes: true
+
+header:
+  - "<gradient:#ff5555:#ffaa00><bold>BATTLE BOX</bold></gradient>"
+  - "<gray>Arena:</gray> <white>{arena}</white> <dark_gray>|</dark_gray> <gray>Round</gray> <yellow>{round}/{max_rounds}</yellow> <dark_gray>|</dark_gray> <white>{time}</white>"
+
+footer:
+  - "<gray>Team:</gray> <{team_color}><bold>{team}</bold></{team_color}> <dark_gray>|</dark_gray> <gray>Points:</gray> <gold>{points}</gold> <dark_gray>|</dark_gray> <gray>K/D:</gray> <green>{kills}</green><gray>/</gray><red>{deaths}</red>"
+  - "<dark_gray>play.battlebox1920</dark_gray>"
+
+player-format: "<{team_color}>[{team_short}]</{team_color}> <white>{player}</white> <gray>({points})</gray>"
+spectator-format: "<gray>[SPEC] {player}</gray>"
+lobby-format: "<gray>[LOBBY] {player}</gray>"

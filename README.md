@@ -25,7 +25,18 @@ An open-source, **Folia-safe** Paper/Purpur Minecraft minigame plugin recreating
    - **Slot 4:** Team Starting Gates (`Left=Pos1`, `Right=Pos2`)
    - **Slot 7:** Checklist & Quick-Teleport GUI / Enable toggle
    - **Slot 8:** Save & Exit Setup (restores your inventory & gamemode)
-5. Players join with `/bb play` (GUI), `/bb join` (or auto-join in `DEDICATED` mode), and can return after disconnects via `/bb rejoin` within the configured `rejoin.grace-seconds` window.
+5. Valid arenas show a **Save & Test** button in the checklist GUI to save, enable, exit setup, join, and launch a solo test match immediately.
+6. Players join via `/bb play` (GUI), `/bb join`, right-clicking a bound `[BattleBox]` lobby sign, or auto-join in `DEDICATED` mode, and can return after disconnects via `/bb rejoin` within `rejoin.grace-seconds`.
+
+## Configuration Files
+- `config.yml`: Server mode (`MULTI_ARENA` / `DEDICATED`), storage backend, game rules, and `rejoin` grace settings.
+- `kits.yml`: Base loadout and customizable Battle Box kits.
+- `scoreboard.yml`: Toggleable (`enabled: true`) per-phase sidebar & Folia `ActionBar` MiniMessage templates (with built-in + optional PlaceholderAPI placeholders).
+- `tab.yml`: Toggleable (`enabled: true`) Tab header/footer, list formats, team sorting (`01_red`..`99_spec`), and nametag prefixes.
+- `signs.yml`: Persisted lobby join sign locations bound by placing `[BattleBox]` on line 1 and `<arenaId>` on line 2.
+
+## Spectators
+Eliminated players enter **Adventure-Flight Spectator** mode (`GameMode.ADVENTURE` with flight, invulnerability, hidden from alive players) so right-clicking the Spectator Teleporter Compass (slot 0) and Leave Match Bed (slot 8) works reliably across Paper, Purpur, and Folia.
 
 ## Commands
 | Command | Description | Permission |

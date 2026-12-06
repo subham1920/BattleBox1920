@@ -1,6 +1,9 @@
 package io.github.subham1920.battlebox1920.ui;
 
 import io.github.subham1920.battlebox1920.arena.TeamColor;
+import io.github.subham1920.battlebox1920.config.ScoreboardConfig;
+import io.github.subham1920.battlebox1920.config.ServerMode;
+import io.github.subham1920.battlebox1920.config.TabConfig;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.game.MatchPlayerState;
 import io.github.subham1920.battlebox1920.game.MatchState;
@@ -12,24 +15,37 @@ import org.bukkit.Bukkit;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * Coordinates per-match Adventure {@link BossBar}, {@link Title} announcements, sounds,
- * and {@link MatchSidebarRenderer} updates across Folia/Paper entities.
+ * {@link MatchSidebarRenderer}, and {@link MatchTabManager} updates across Folia/Paper entities.
  */
 public final class MatchHudManager {
 
     private final FoliaScheduler scheduler;
-    private final MatchSidebarRenderer sidebarRenderer = new MatchSidebarRenderer();
+    private final MatchSidebarRenderer sidebarRenderer;
+    private final MatchTabManager tabManager;
     private final BossBar bossBar;
 
-    public MatchHudManager(@NotNull FoliaScheduler scheduler) {
+    public MatchHudManager(
+            @NotNull FoliaScheduler scheduler,
+            @NotNull Supplier<ScoreboardConfig> scoreboardConfigSupplier,
+            @NotNull Supplier<TabConfig> tabConfigSupplier
+    ) {
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
+        this.sidebarRenderer = new MatchSidebarRenderer(scoreboardConfigSupplier);
+        this.tabManager = new MatchTabManager(tabConfigSupplier);
         this.bossBar = BossBar.bossBar(
                 SetupMessages.parse("<gold>Battle Box — Waiting for Players</gold>"),
                 1.0f,
@@ -42,10 +58,11 @@ public final class MatchHudManager {
         scheduler.runForEntity(player, () -> player.showBossBar(bossBar), null);
     }
 
-    public void detachPlayer(@NotNull Player player) {
+    public void detachPlayer(@NotNull Player player, @NotNull ServerMode serverMode) {
         scheduler.runForEntity(player, () -> {
             player.hideBossBar(bossBar);
             sidebarRenderer.clear(player);
+            tabManager.clear(player, serverMode);
         }, null);
     }
 
@@ -56,34 +73,75 @@ public final class MatchHudManager {
             int totalRounds,
             int secondsLeft,
             int totalPhaseSeconds,
+            int maxPlayers,
             @NotNull Collection<MatchPlayerState> states,
             @NotNull Map<TeamColor, Integer> teamScores,
             @NotNull Map<TeamColor, Integer> centerCounts,
             int centerTotal,
-            @NotNull Map<String, TeamColor> playerTeamNames
+            @NotNull Set<UUID> spectatorIds
     ) {
-        updateBossBar(state, currentRound, totalRounds, secondsLeft, totalPhaseSeconds, centerCounts, centerTotal);
+        TeamColor leader = leadingCenterTeam(centerCounts);
+        updateBossBar(state, currentRound, totalRounds, secondsLeft, totalPhaseSeconds, leader, centerCounts, centerTotal);
+
+        List<MatchTabManager.ParticipantTabEntry> tabEntries = new ArrayList<>(states.size());
+        int connectedPlayers = 0;
+        for (MatchPlayerState s : states) {
+            if (!s.isDisconnected()) {
+                connectedPlayers++;
+                tabEntries.add(new MatchTabManager.ParticipantTabEntry(
+                        s.name(),
+                        s.team(),
+                        spectatorIds.contains(s.uuid())
+                ));
+            }
+        }
+
+        String formattedTime = UiPlaceholderResolver.formatTime(secondsLeft);
+        String phaseName = formatPhase(state);
+        String leaderName = leader != null ? leader.displayName() : "None";
+        int totalOnline = connectedPlayers;
 
         for (MatchPlayerState playerState : states) {
+            if (playerState.isDisconnected()) {
+                continue;
+            }
             Player player = Bukkit.getPlayer(playerState.uuid());
             if (player == null || !player.isOnline()) {
                 continue;
             }
+
+            TeamColor team = playerState.team();
+            int teamPoints = teamScores.getOrDefault(team, 0);
+            int ownedCenter = centerCounts.getOrDefault(team, 0);
+            boolean spectating = spectatorIds.contains(playerState.uuid());
+
+            UiPlaceholderResolver.Context context = new UiPlaceholderResolver.Context(
+                    arenaDisplayName,
+                    phaseName,
+                    currentRound,
+                    totalRounds,
+                    formattedTime,
+                    team.displayName(),
+                    UiPlaceholderResolver.teamShortCode(team),
+                    UiPlaceholderResolver.miniMessageTeamColor(team),
+                    playerState.matchPoints(),
+                    teamPoints,
+                    playerState.matchKills(),
+                    playerState.matchDeaths(),
+                    totalOnline,
+                    maxPlayers,
+                    ownedCenter + "/" + centerTotal,
+                    leaderName,
+                    player.getName()
+            );
+
             scheduler.runForEntity(player, () -> {
+                if (!player.isOnline()) {
+                    return;
+                }
                 player.showBossBar(bossBar);
-                sidebarRenderer.render(
-                        player,
-                        arenaDisplayName,
-                        state,
-                        currentRound,
-                        totalRounds,
-                        secondsLeft,
-                        playerState,
-                        teamScores,
-                        centerCounts,
-                        centerTotal,
-                        playerTeamNames
-                );
+                sidebarRenderer.render(player, state, context);
+                tabManager.render(player, state, spectating, context, tabEntries);
             }, null);
         }
     }
@@ -104,6 +162,9 @@ public final class MatchHudManager {
         );
 
         for (MatchPlayerState state : states) {
+            if (state.isDisconnected()) {
+                continue;
+            }
             Player player = Bukkit.getPlayer(state.uuid());
             if (player == null || !player.isOnline()) {
                 continue;
@@ -115,12 +176,54 @@ public final class MatchHudManager {
         }
     }
 
+    public void playCaptureTensionCue(
+            @NotNull Collection<MatchPlayerState> states,
+            @NotNull TeamColor team,
+            int ownedCount,
+            int totalBlocks
+    ) {
+        if (totalBlocks <= 0) {
+            return;
+        }
+        float pitch;
+        if (ownedCount == totalBlocks - 1) {
+            pitch = 1.85f;
+        } else if (ownedCount == totalBlocks - 2) {
+            pitch = 1.45f;
+        } else {
+            return;
+        }
+
+        String hex = team.textColor().asHexString();
+        Component bar = SetupMessages.parse(
+                "<color:" + hex + "><bold>" + team.displayName() + "</bold></color> "
+                        + "<yellow>is capturing the center (<white>" + ownedCount + "/" + totalBlocks + "</white>)!</yellow>"
+        );
+
+        for (MatchPlayerState state : states) {
+            if (state.isDisconnected()) {
+                continue;
+            }
+            Player player = Bukkit.getPlayer(state.uuid());
+            if (player == null || !player.isOnline()) {
+                continue;
+            }
+            scheduler.runForEntity(player, () -> {
+                if (player.isOnline()) {
+                    player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.9f, pitch);
+                    player.sendActionBar(bar);
+                }
+            }, null);
+        }
+    }
+
     private void updateBossBar(
             @NotNull MatchState state,
             int currentRound,
             int totalRounds,
             int secondsLeft,
             int totalPhaseSeconds,
+            @Nullable TeamColor leader,
             @NotNull Map<TeamColor, Integer> centerCounts,
             int centerTotal
     ) {
@@ -145,12 +248,11 @@ public final class MatchHudManager {
                 text = "<aqua>Round " + currentRound + "/" + totalRounds + "</aqua> <gray>— Choose Your Kit:</gray> <yellow><bold>" + secondsLeft + "s</bold></yellow>";
             }
             case ACTIVE -> {
-                TeamColor leader = leadingCenterTeam(centerCounts);
                 int maxBlocks = leader != null ? centerCounts.getOrDefault(leader, 0) : 0;
-                color = leader != null ? toBossBarColor(leader) : BossBar.Color.RED;
+                color = leader != null ? toBossBarColor(leader) : BossBar.Color.WHITE;
                 String centerInfo = leader != null
                         ? "<color:" + leader.textColor().asHexString() + ">" + leader.displayName() + " " + maxBlocks + "/" + centerTotal + "</color>"
-                        : "<gray>0/" + centerTotal + "</gray>";
+                        : "<gray>Contested</gray>";
                 text = "<gold><bold>Round " + currentRound + "/" + totalRounds + "</bold></gold> <dark_gray>|</dark_gray> <white>"
                         + secondsLeft + "s</white> <dark_gray>|</dark_gray> <gray>Center:</gray> " + centerInfo;
             }
@@ -174,18 +276,21 @@ public final class MatchHudManager {
         bossBar.color(color);
     }
 
-    private static @org.jetbrains.annotations.Nullable TeamColor leadingCenterTeam(
-            @NotNull Map<TeamColor, Integer> centerCounts
-    ) {
+    private static @Nullable TeamColor leadingCenterTeam(@NotNull Map<TeamColor, Integer> centerCounts) {
         TeamColor best = null;
         int max = 0;
+        boolean tied = false;
         for (Map.Entry<TeamColor, Integer> entry : centerCounts.entrySet()) {
-            if (entry.getValue() > max) {
-                max = entry.getValue();
+            int count = entry.getValue();
+            if (count > max) {
+                max = count;
                 best = entry.getKey();
+                tied = false;
+            } else if (count > 0 && count == max) {
+                tied = true;
             }
         }
-        return best;
+        return tied ? null : best;
     }
 
     private static @NotNull BossBar.Color toBossBarColor(@NotNull TeamColor team) {
@@ -194,6 +299,18 @@ public final class MatchHudManager {
             case BLUE -> BossBar.Color.BLUE;
             case LIME -> BossBar.Color.GREEN;
             case YELLOW -> BossBar.Color.YELLOW;
+        };
+    }
+
+    private static @NotNull String formatPhase(@NotNull MatchState state) {
+        return switch (state) {
+            case WAITING -> "Waiting";
+            case STARTING -> "Starting";
+            case KIT_SELECTION -> "Kit Select";
+            case ACTIVE -> "In Fight";
+            case ROUND_END -> "Round Over";
+            case MATCH_END -> "Match End";
+            case RESETTING -> "Resetting";
         };
     }
 }

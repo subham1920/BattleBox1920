@@ -27,6 +27,8 @@ public final class MatchPlayerState {
             @NotNull ItemStack[] armor,
             @NotNull ItemStack offhand,
             @NotNull GameMode gameMode,
+            boolean allowFlight,
+            boolean flying,
             double health,
             int foodLevel,
             float saturation,
@@ -40,6 +42,8 @@ public final class MatchPlayerState {
                     cloneItems(player.getInventory().getArmorContents()),
                     player.getInventory().getItemInOffHand().clone(),
                     player.getGameMode(),
+                    player.getAllowFlight(),
+                    player.isFlying(),
                     player.getHealth(),
                     player.getFoodLevel(),
                     player.getSaturation(),
@@ -53,7 +57,11 @@ public final class MatchPlayerState {
             player.getInventory().setStorageContents(cloneItems(storage));
             player.getInventory().setArmorContents(cloneItems(armor));
             player.getInventory().setItemInOffHand(offhand.clone());
+            player.setInvulnerable(false);
+            player.setCollidable(true);
             player.setGameMode(gameMode);
+            player.setAllowFlight(allowFlight);
+            player.setFlying(allowFlight && flying);
             AttributeInstance maxAttr = player.getAttribute(Attribute.MAX_HEALTH);
             double maxHealth = maxAttr != null ? maxAttr.getValue() : 20.0;
             player.setHealth(Math.max(1.0, Math.min(health, maxHealth)));

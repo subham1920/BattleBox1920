@@ -10,8 +10,11 @@ import io.github.subham1920.battlebox1920.arena.reset.ArenaResetStrategyFactory;
 import io.github.subham1920.battlebox1920.command.BattleBoxCommand;
 import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
 import io.github.subham1920.battlebox1920.config.ConfigLoader;
+import io.github.subham1920.battlebox1920.config.ScoreboardConfig;
+import io.github.subham1920.battlebox1920.config.TabConfig;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.core.PlatformSupport;
+import io.github.subham1920.battlebox1920.game.BattleBoxMatch;
 import io.github.subham1920.battlebox1920.game.MatchListener;
 import io.github.subham1920.battlebox1920.game.MatchManager;
 import io.github.subham1920.battlebox1920.integration.MetricsManager;
@@ -31,6 +34,8 @@ import io.github.subham1920.battlebox1920.setup.gui.SetupGuiListener;
 import io.github.subham1920.battlebox1920.storage.StatsRepository;
 import io.github.subham1920.battlebox1920.storage.StorageManager;
 import io.github.subham1920.battlebox1920.ui.MatchHotbarItems;
+import io.github.subham1920.battlebox1920.ui.SignListener;
+import io.github.subham1920.battlebox1920.ui.SignManager;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -45,6 +50,8 @@ public final class BattleBox1920Plugin extends JavaPlugin {
 
     private FoliaScheduler scheduler;
     private BattleBoxConfig battleBoxConfig;
+    private ScoreboardConfig scoreboardConfig;
+    private TabConfig tabConfig;
     private StorageManager storageManager;
     private ArenaManager arenaManager;
     private ArenaResetStrategy arenaResetStrategy;
@@ -55,6 +62,7 @@ public final class BattleBox1920Plugin extends JavaPlugin {
     private KitManager kitManager;
     private KitLoadoutApplier kitLoadoutApplier;
     private MatchHotbarItems matchHotbarItems;
+    private SignManager signManager;
     private MatchManager matchManager;
     private PlayerStatsCache playerStatsCache;
     private BattleBoxAPI api;
@@ -105,10 +113,15 @@ public final class BattleBox1920Plugin extends JavaPlugin {
         this.kitManager.reload();
         this.kitLoadoutApplier = new KitLoadoutApplier(this, customItemRegistry, customItemFactory);
         this.matchHotbarItems = new MatchHotbarItems(this);
+        this.signManager = new SignManager(getDataPath().resolve("signs.yml"), scheduler, getLogger());
+        this.signManager.load();
         this.matchManager = new MatchManager(
+                this,
                 arenaManager,
                 scheduler,
                 this::getBattleBoxConfig,
+                this::getScoreboardConfig,
+                this::getTabConfig,
                 arenaResetStrategy,
                 timedOrbManager,
                 customItemRegistry,
@@ -122,10 +135,18 @@ public final class BattleBox1920Plugin extends JavaPlugin {
                 },
                 getLogger()
         );
+        this.matchManager.setArenaStatusListener(
+                arenaId -> signManager.updateSignsForArena(arenaId, arenaManager, matchManager)
+        );
         this.setupSessionManager.setMatchGuards(
                 uuid -> matchManager.matchForPlayer(uuid).isPresent(),
                 matchManager::isArenaRunningMatch
         );
+        this.setupSessionManager.setQuickTestCallback((player, arenaId) -> {
+            if (matchManager.joinArena(player, arenaId)) {
+                matchManager.matchForPlayer(player.getUniqueId()).ifPresent(BattleBoxMatch::forceStart);
+            }
+        });
 
         this.playerStatsCache = new PlayerStatsCache(this::getStatsRepository);
 
@@ -140,7 +161,12 @@ public final class BattleBox1920Plugin extends JavaPlugin {
                 new MatchListener(matchManager, arenaResetStrategy, matchHotbarItems, scheduler),
                 this
         );
+        getServer().getPluginManager().registerEvents(
+                new SignListener(signManager, arenaManager, matchManager, scheduler),
+                this
+        );
         getServer().getPluginManager().registerEvents(playerStatsCache, this);
+        scheduler.runGlobalDelayed(() -> signManager.updateAllSigns(arenaManager, matchManager), 20L);
 
         this.api = new BattleBoxAPIImpl(
                 arenaManager,
@@ -222,11 +248,45 @@ public final class BattleBox1920Plugin extends JavaPlugin {
     }
 
     /**
-     * Reloads {@code config.yml} into the typed {@link BattleBoxConfig} snapshot.
+     * Reloads {@code config.yml}, {@code scoreboard.yml}, and {@code tab.yml}.
      */
     public void reloadPluginConfig() {
         reloadConfig();
         this.battleBoxConfig = new ConfigLoader(getLogger()).load(getConfig());
+        this.scoreboardConfig = ScoreboardConfig.loadFromFile(
+                getDataPath().resolve("scoreboard.yml"),
+                () -> getResource("scoreboard.yml"),
+                getLogger()
+        );
+        this.tabConfig = TabConfig.loadFromFile(
+                getDataPath().resolve("tab.yml"),
+                () -> getResource("tab.yml"),
+                getLogger()
+        );
+        if (signManager != null) {
+            signManager.load();
+        }
+    }
+
+    public @NotNull ScoreboardConfig getScoreboardConfig() {
+        if (scoreboardConfig == null) {
+            return ScoreboardConfig.defaults();
+        }
+        return scoreboardConfig;
+    }
+
+    public @NotNull TabConfig getTabConfig() {
+        if (tabConfig == null) {
+            return TabConfig.defaults();
+        }
+        return tabConfig;
+    }
+
+    public @NotNull SignManager getSignManager() {
+        if (signManager == null) {
+            throw new IllegalStateException("SignManager accessed before plugin enable.");
+        }
+        return signManager;
     }
 
     public @NotNull FoliaScheduler getFoliaScheduler() {

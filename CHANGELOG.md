@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- **Adventure-Flight Spectators (`SpectatorManager`):** Replaced vanilla `GameMode.SPECTATOR` with `GameMode.ADVENTURE` flight spectators hidden from alive players (`hidePlayer`), keeping Spectator Teleporter Compass & Leave Bed hotbar items responsive across Paper, Purpur, and Folia while blocking spectator combat, hand-swaps, drops, and world interactions.
+- **Expired-Rejoin Snapshot Safety (`PendingSnapshotStore`):** `MULTI_ARENA` players who disconnect mid-match and reconnect after grace expiry or match end automatically receive their saved location, inventory, armor, health/food, and flight snapshot upon joining.
+- **Configurable Scoreboard & Tablist (`scoreboard.yml`, `tab.yml`):** Added toggleable per-phase MiniMessage sidebars, Folia ActionBars, Tab header/footer, player/spectator/lobby formats, team-sorted Tab groups (`01_red`..`99_spec`), colored above-head nametags, and optional PlaceholderAPI interpolation.
+- **Game Feel, Clickable Prompts, Lobby Signs (`signs.yml`), & One-Click Save & Test:** Added dynamic center-leader BossBar colors, `7/9` & `8/9` capture note-block cues, bow/crossbow hit HP ActionBar, kill XP-orb ding + `+pts` ActionBar, clickable `/bb rejoin` & `[Click to Re-open Kit Menu]` chat prompts, auto-updating `[BattleBox]` join signs, and **Save & Test** in `ArenaChecklistGui`.
+- **Rejoin & Safe Admin UX:** Added `rejoin` grace config, `/bb rejoin`, `/bb play` / `/bb gui`, `/bb enable`, `/bb disable`, `/bb edit`, `/bb stop`, setup-during-match guards, and read-only `StatsRepository#findByUuid`.
 
 ## [0.1.0] - 2026-12-06
 ### Added

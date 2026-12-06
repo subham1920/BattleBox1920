@@ -30,9 +30,16 @@ public interface CombatContext {
 
     @Nullable String activeArenaId(@NotNull Location location);
 
+    default boolean isSpectating(@NotNull UUID playerUuid) {
+        return false;
+    }
+
     default boolean canAffect(@Nullable UUID sourceUuid, @NotNull Entity target, @NotNull TargetFilter filter) {
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(filter, "filter");
+        if (target instanceof Player player && isSpectating(player.getUniqueId())) {
+            return false;
+        }
         return evaluateTargetFilter(sourceUuid, target.getUniqueId(), target instanceof Player, filter, this);
     }
 

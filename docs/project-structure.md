@@ -50,23 +50,28 @@ BattleBox1920/
 │   │   │   │   ├── CenterMaterialType.java
 │   │   │   │   ├── ConfigLoader.java      # YAML -> BattleBoxConfig parser & validator
 │   │   │   │   ├── GameModeType.java
+│   │   │   │   ├── ScoreboardConfig.java  # Typed scoreboard.yml configuration
 │   │   │   │   ├── ServerMode.java
-│   │   │   │   └── StorageType.java
+│   │   │   │   ├── StorageType.java
+│   │   │   │   └── TabConfig.java         # Typed tab.yml configuration
 │   │   │   ├── game/
 │   │   │   │   ├── BattleBoxMatch.java    # Match state machine & round loop
 │   │   │   │   ├── CenterCaptureTracker.java
-│   │   │   │   ├── MatchListener.java     # 1-life combat, hotbar/GUI clicks, capture blocks, join/quit
-│   │   │   │   ├── MatchManager.java      # Multi-arena/dedicated, rejoin & CombatContext
+│   │   │   │   ├── MatchListener.java     # 1-life combat, arrow HP feedback, hotbar/GUI, join/quit
+│   │   │   │   ├── MatchManager.java      # Multi-arena/dedicated, rejoin, snapshots & CombatContext
 │   │   │   │   ├── MatchPlayerState.java  # Pre-match snapshot, disconnect flag & 10s damager window
 │   │   │   │   ├── MatchState.java
+│   │   │   │   ├── PendingSnapshotStore.java # Thread-safe store for expired-rejoin MULTI_ARENA snapshots
 │   │   │   │   ├── RejoinRegistry.java    # Thread-safe grace-window token store
 │   │   │   │   ├── RejoinSession.java     # Disconnect grace session record
 │   │   │   │   ├── ScoreCalculator.java
+│   │   │   │   ├── SpectatorManager.java  # Adventure-Flight spectators & per-player visibility
 │   │   │   │   └── TeamRoster.java        # Balanced team assignment
 │   │   │   ├── integration/
 │   │   │   │   ├── BattleBoxPlaceholderExpansion.java
 │   │   │   │   ├── BattleBoxPlaceholderParser.java
 │   │   │   │   ├── MetricsManager.java
+│   │   │   │   ├── OptionalPlaceholderApiBridge.java
 │   │   │   │   ├── PlaceholderHook.java
 │   │   │   │   └── PlayerStatsCache.java
 │   │   │   ├── item/
@@ -117,23 +122,32 @@ BattleBox1920/
 │   │   │       ├── ArenaSelectorGui.java     # /bb play & /bb gui arena picker
 │   │   │       ├── MatchHotbarItemType.java  # PDC hotbar item type enum
 │   │   │       ├── MatchHotbarItems.java     # Kit Book, Spectator Compass & Leave Bed items
-│   │   │       ├── MatchHudManager.java      # Adventure BossBar & Title cues
-│   │   │       ├── MatchSidebarRenderer.java # Paper Sidebar / Folia ActionBar
-│   │   │       └── SpectatorTeleporterGui.java # Alive-player spectator head selector
+│   │   │       ├── MatchHudManager.java      # Adventure BossBar, capture tension & Title cues
+│   │   │       ├── MatchSidebarRenderer.java # Configurable Paper Sidebar / Folia ActionBar
+│   │   │       ├── MatchTabManager.java      # Configurable Tab header/footer & team sorting
+│   │   │       ├── SignListener.java         # Lobby join sign placement/click/break listener
+│   │   │       ├── SignManager.java          # signs.yml repository & Folia-safe sign updater
+│   │   │       ├── SpectatorTeleporterGui.java # Alive-player spectator head selector
+│   │   │       └── UiPlaceholderResolver.java # Pure scoreboard/tab placeholder engine
 │   │   └── resources/
 │   │   │       ├── config.yml                 # Default configuration
 │   │   │       ├── kits.yml                   # Base loadout & 5 default MCCI kits
-│   │   │       └── paper-plugin.yml           # Paper plugin manifest (folia-supported: true)
+│   │   │       ├── paper-plugin.yml           # Paper plugin manifest (folia-supported: true)
+│   │   │       ├── scoreboard.yml             # Configurable scoreboard & Folia ActionBar templates
+│   │   │       └── tab.yml                    # Configurable Tab header/footer, list format & nametags
 │   └── test/
 │       └── java/io/github/subham1920/battlebox1920/
 │           ├── api/event/BattleBoxEventsTest.java
 │           ├── arena/
 │           │   ├── ArenaDefinitionTest.java
 │           │   └── ArenaRepositoryTest.java
-│           ├── config/ConfigLoaderTest.java
+│           ├── config/
+│           │   ├── ConfigLoaderTest.java
+│           │   └── ScoreboardAndTabConfigTest.java
 │           ├── game/
 │           │   ├── CenterCaptureTrackerTest.java
 │           │   ├── MatchPlayerStateTest.java
+│           │   ├── PendingSnapshotRestoreTest.java
 │           │   ├── RejoinSessionTest.java
 │           │   ├── ScoreCalculatorTest.java
 │           │   └── TeamRosterTest.java
@@ -142,7 +156,8 @@ BattleBox1920/
 │           ├── kit/
 │           │   ├── KitRepositoryTest.java
 │           │   └── KitSelectionTrackerTest.java
-│           └── storage/SqlStatsRepositoryTest.java
+│           ├── storage/SqlStatsRepositoryTest.java
+│           └── ui/UiPlaceholderResolverTest.java
 ├── ARCHITECTURE.md                 # Strict architecture & coding contract
 ├── build.gradle.kts                # Gradle Kotlin DSL build (Shadow + Run-Paper + JUnit 5)
 ├── CHANGELOG.md

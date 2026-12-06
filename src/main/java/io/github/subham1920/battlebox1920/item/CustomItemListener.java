@@ -67,7 +67,7 @@ public final class CustomItemListener implements Listener {
 
         event.setCancelled(true);
         Player player = event.getPlayer();
-        if (player.getGameMode() == GameMode.SPECTATOR) {
+        if (player.getGameMode() == GameMode.SPECTATOR || combatContextSupplier.get().isSpectating(player.getUniqueId())) {
             return;
         }
 
@@ -107,7 +107,8 @@ public final class CustomItemListener implements Listener {
         }
 
         CombatContext context = combatContextSupplier.get();
-        if (!context.canAffect(attacker.getUniqueId(), target, def.targetFilter())) {
+        if (context.isSpectating(attacker.getUniqueId())
+                || !context.canAffect(attacker.getUniqueId(), target, def.targetFilter())) {
             return;
         }
         if (!consumeCooldown(attacker.getUniqueId())) {

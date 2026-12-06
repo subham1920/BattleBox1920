@@ -1,0 +1,76 @@
+# ==============================================================================
+# BattleBox1920 Custom Scoreboard & Folia ActionBar Configuration
+# Supports MiniMessage formatting and optional PlaceholderAPI placeholders.
+# Set enabled: false to let external scoreboard plugins take over.
+# ==============================================================================
+
+enabled: true
+
+title: "<gradient:#ff5555:#ffaa00><bold>BATTLE BOX</bold></gradient>"
+
+# Used automatically when running on Folia (where Bukkit ScoreboardManager is unavailable)
+folia-actionbar: "<{team_color}><bold>{team}</bold></{team_color}> <dark_gray>|</dark_gray> <gray>R</gray><white>{round}/{max_rounds}</white> <dark_gray>|</dark_gray> <yellow>{time}</yellow> <dark_gray>|</dark_gray> <gray>Pts:</gray> <gold>{points}</gold> <dark_gray>|</dark_gray> <gray>K:</gray> <red>{kills}</red> <dark_gray>|</dark_gray> <gray>Center:</gray> <aqua>{center_progress}</aqua>"
+
+# Available placeholders:
+#   {arena}, {state}, {round}, {max_rounds}, {time}, {team}, {team_short},
+#   {team_color}, {points}, {team_points}, {kills}, {deaths}, {players},
+#   {max_players}, {center_progress}, {leader_team}, {player}
+phases:
+  waiting:
+    - "<gray>Arena:</gray> <white>{arena}</white>"
+    - "<gray>Status:</gray> <yellow>{state}</yellow>"
+    - "<gray>Players:</gray> <green>{players}</green><gray>/</gray><white>{max_players}</white>"
+    - ""
+    - "<gray>Countdown:</gray> <white>{time}</white>"
+    - "<gray>Team:</gray> <{team_color}><bold>{team}</bold></{team_color}>"
+    - ""
+    - "<dark_gray>play.battlebox1920</dark_gray>"
+
+  kit_selection:
+    - "<gray>Arena:</gray> <white>{arena}</white>"
+    - "<gray>Phase:</gray> <aqua>{state}</aqua>"
+    - "<gray>Round:</gray> <yellow>{round}/{max_rounds}</yellow> <dark_gray>(</dark_gray><white>{time}</white><dark_gray>)</dark_gray>"
+    - ""
+    - "<gray>Team:</gray> <{team_color}><bold>{team}</bold></{team_color}>"
+    - "<gray>Team Score:</gray> <gold>{team_points}</gold>"
+    - "<gray>Your Points:</gray> <yellow>{points}</yellow>"
+    - ""
+    - "<yellow>Pick your kit!</yellow>"
+    - "<dark_gray>play.battlebox1920</dark_gray>"
+
+  active:
+    - "<gray>Arena:</gray> <white>{arena}</white>"
+    - "<gray>Phase:</gray> <red>{state}</red>"
+    - "<gray>Round:</gray> <yellow>{round}/{max_rounds}</yellow> <dark_gray>(</dark_gray><white>{time}</white><dark_gray>)</dark_gray>"
+    - ""
+    - "<gray>Team:</gray> <{team_color}><bold>{team}</bold></{team_color}>"
+    - "<gray>Team Score:</gray> <gold>{team_points}</gold>"
+    - "<gray>Your Points:</gray> <yellow>{points}</yellow>"
+    - "<gray>Kills / Deaths:</gray> <green>{kills}</green><gray>/</gray><red>{deaths}</red>"
+    - ""
+    - "<gray>Center 3x3:</gray> <aqua>{center_progress}</aqua> <dark_gray>|</dark_gray> <gray>Lead:</gray> <white>{leader_team}</white>"
+    - "<dark_gray>play.battlebox1920</dark_gray>"
+
+  round_end:
+    - "<gray>Arena:</gray> <white>{arena}</white>"
+    - "<gray>Phase:</gray> <light_purple>{state}</light_purple>"
+    - "<gray>Round:</gray> <yellow>{round}/{max_rounds}</yellow> <dark_gray>(</dark_gray><white>{time}</white><dark_gray>)</dark_gray>"
+    - ""
+    - "<gray>Team:</gray> <{team_color}><bold>{team}</bold></{team_color}>"
+    - "<gray>Team Score:</gray> <gold>{team_points}</gold>"
+    - "<gray>Your Points:</gray> <yellow>{points}</yellow>"
+    - "<gray>Kills / Deaths:</gray> <green>{kills}</green><gray>/</gray><red>{deaths}</red>"
+    - ""
+    - "<dark_gray>play.battlebox1920</dark_gray>"
+
+  match_end:
+    - "<gray>Arena:</gray> <white>{arena}</white>"
+    - "<gold><bold>Match Complete!</bold></gold>"
+    - "<gray>Next Cycle:</gray> <white>{time}</white>"
+    - ""
+    - "<gray>Final Team:</gray> <{team_color}><bold>{team}</bold></{team_color}>"
+    - "<gray>Team Score:</gray> <gold>{team_points}</gold>"
+    - "<gray>Your Points:</gray> <yellow>{points}</yellow>"
+    - "<gray>Kills / Deaths:</gray> <green>{kills}</green><gray>/</gray><red>{deaths}</red>"
+    - ""
+    - "<dark_gray>play.battlebox1920</dark_gray>"

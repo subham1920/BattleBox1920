@@ -319,8 +319,9 @@ public final class BattleBoxCommand {
                             plugin.reloadPluginConfig();
                             arenaManager.reloadAll();
                             kitManager.reload();
+                            plugin.getSignManager().updateAllSigns(arenaManager, matchManager);
                             SetupMessages.send(sender,
-                                    "<green>Reloaded config, <yellow><arenas></yellow> arena(s), and <yellow><kits></yellow> kit(s).</green>",
+                                    "<green>Reloaded config, <yellow>scoreboard.yml</yellow>, <yellow>tab.yml</yellow>, <yellow><arenas></yellow> arena(s), and <yellow><kits></yellow> kit(s).</green>",
                                     Placeholder.unparsed("arenas", String.valueOf(arenaManager.all().size())),
                                     Placeholder.unparsed("kits", String.valueOf(kitManager.allKits().size())));
                             return Command.SINGLE_SUCCESS;
@@ -477,6 +478,7 @@ public final class BattleBoxCommand {
         }
         try {
             arenaManager.save(arena.withEnabled(true));
+            plugin.getSignManager().updateSignsForArena(arena.id(), arenaManager, matchManager);
             SetupMessages.send(sender, "<green>Enabled arena <yellow><id></yellow>.</green>",
                     Placeholder.unparsed("id", arena.id()));
         } catch (IOException ex) {
@@ -506,6 +508,7 @@ public final class BattleBoxCommand {
                 arena.id(),
                 "<yellow>Arena <white>" + arena.id() + "</white> was disabled by an administrator.</yellow>"
         );
+        plugin.getSignManager().updateSignsForArena(arena.id(), arenaManager, matchManager);
         if (stopped) {
             SetupMessages.send(sender, "<yellow>Disabled arena <white><id></white> and safely stopped its live match.</yellow>",
                     Placeholder.unparsed("id", arena.id()));
