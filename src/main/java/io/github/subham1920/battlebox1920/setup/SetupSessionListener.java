@@ -14,6 +14,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -92,6 +93,15 @@ public final class SetupSessionListener implements Listener {
 
     @EventHandler
     public void onInventoryClick(@NotNull InventoryClickEvent event) {
+        if (event.getWhoClicked() instanceof Player player
+                && sessionManager.isInSetup(player)
+                && !(event.getInventory().getHolder() instanceof SetupMenuHolder)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onInventoryDrag(@NotNull InventoryDragEvent event) {
         if (event.getWhoClicked() instanceof Player player
                 && sessionManager.isInSetup(player)
                 && !(event.getInventory().getHolder() instanceof SetupMenuHolder)) {

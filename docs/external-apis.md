@@ -37,6 +37,7 @@ Resolved at startup from `MavenLibraryResolver.MAVEN_CENTRAL_DEFAULT_MIRROR` (`c
 Used by `ArenaSettingsDialog` for native client settings forms without chat prompts:
 - Built via `Dialog.create(factory -> factory.empty().base(DialogBase...).type(DialogType.confirmation(...)))`.
 - Inputs: `DialogInput.text`, `DialogInput.singleOption` (`SingleOptionDialogInput.OptionEntry`), `DialogInput.numberRange`, and `DialogInput.bool`.
+- **Reserved Key Note:** Paper's `DialogAction.customClick` reserves the NBT key `"id"` internally for its callback UUID; all `DialogInput` keys must avoid `"id"` (we use `"arena_id"`).
 - Submissions use `DialogAction.customClick((DialogResponseView response, Audience viewer) -> ..., ClickCallback.Options.builder().uses(1).build())` and are shown via `Player#showDialog(DialogLike)`.
 
 ## 7. Paper Brigadier Commands (`LifecycleEvents.COMMANDS`)

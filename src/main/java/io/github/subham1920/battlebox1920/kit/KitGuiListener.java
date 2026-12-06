@@ -3,7 +3,9 @@ package io.github.subham1920.battlebox1920.kit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Objects;
@@ -32,6 +34,22 @@ public final class KitGuiListener implements Listener {
 
         if (loadoutApplier.isLockedArmor(event.getCurrentItem())
                 || loadoutApplier.isLockedArmor(event.getCursor())) {
+            event.setCancelled(true);
+            return;
+        }
+
+        if (event.getClick() == ClickType.NUMBER_KEY && event.getWhoClicked() instanceof Player player) {
+            int button = event.getHotbarButton();
+            if (button >= 0 && loadoutApplier.isLockedArmor(player.getInventory().getItem(button))) {
+                event.setCancelled(true);
+            }
+        }
+    }
+
+    @EventHandler
+    public void onInventoryDrag(@NotNull InventoryDragEvent event) {
+        if (event.getInventory().getHolder() instanceof KitSelectorGui
+                || loadoutApplier.isLockedArmor(event.getOldCursor())) {
             event.setCancelled(true);
         }
     }

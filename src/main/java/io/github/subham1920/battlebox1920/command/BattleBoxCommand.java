@@ -257,6 +257,10 @@ public final class BattleBoxCommand {
                                                 Placeholder.unparsed("id", arenaId));
                                         return Command.SINGLE_SUCCESS;
                                     }
+                                    if (matchManager.matchForPlayer(player.getUniqueId()).isPresent()) {
+                                        SetupMessages.send(player, "<red>Leave your current match first with <white>/bb leave</white>.</red>");
+                                        return Command.SINGLE_SUCCESS;
+                                    }
                                     setupManager.enterSetup(player, arena);
                                     return Command.SINGLE_SUCCESS;
                                 })))
@@ -338,7 +342,11 @@ public final class BattleBoxCommand {
 
     private void dispatchReply(@NotNull CommandSender sender, @NotNull Runnable reply) {
         if (sender instanceof Player player) {
-            plugin.getFoliaScheduler().runForEntity(player, reply, null);
+            plugin.getFoliaScheduler().runForEntity(player, () -> {
+                if (player.isOnline()) {
+                    reply.run();
+                }
+            }, null);
         } else {
             plugin.getFoliaScheduler().runGlobal(reply);
         }

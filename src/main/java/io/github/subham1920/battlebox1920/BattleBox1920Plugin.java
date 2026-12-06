@@ -112,6 +112,10 @@ public final class BattleBox1920Plugin extends JavaPlugin {
                 kitManager,
                 kitLoadoutApplier,
                 this::getStatsRepository,
+                uuid -> {
+                    org.bukkit.entity.Player online = getServer().getPlayer(uuid);
+                    return online != null && setupSessionManager.isInSetup(online);
+                },
                 getLogger()
         );
 

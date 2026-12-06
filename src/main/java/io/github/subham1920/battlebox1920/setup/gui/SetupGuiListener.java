@@ -4,6 +4,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -22,6 +23,13 @@ public final class SetupGuiListener implements Listener {
         }
         if (event.getWhoClicked() instanceof Player player) {
             holder.handleClick(event, player);
+        }
+    }
+
+    @EventHandler
+    public void onInventoryDrag(@NotNull InventoryDragEvent event) {
+        if (event.getInventory().getHolder() instanceof SetupMenuHolder) {
+            event.setCancelled(true);
         }
     }
 }

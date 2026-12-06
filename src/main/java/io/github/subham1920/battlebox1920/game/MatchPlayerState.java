@@ -3,6 +3,8 @@ package io.github.subham1920.battlebox1920.game;
 import io.github.subham1920.battlebox1920.arena.TeamColor;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
@@ -52,7 +54,9 @@ public final class MatchPlayerState {
             player.getInventory().setArmorContents(cloneItems(armor));
             player.getInventory().setItemInOffHand(offhand.clone());
             player.setGameMode(gameMode);
-            player.setHealth(Math.max(1.0, Math.min(health, 20.0)));
+            AttributeInstance maxAttr = player.getAttribute(Attribute.MAX_HEALTH);
+            double maxHealth = maxAttr != null ? maxAttr.getValue() : 20.0;
+            player.setHealth(Math.max(1.0, Math.min(health, maxHealth)));
             player.setFoodLevel(foodLevel);
             player.setSaturation(saturation);
             player.setExp(exp);
@@ -150,6 +154,14 @@ public final class MatchPlayerState {
         this.alive = true;
         this.lastDamagerUuid = null;
         this.lastDamagedAtMillis = 0L;
+    }
+
+    public void resetMatchCounters() {
+        resetRoundCounters();
+        this.matchKills = 0;
+        this.matchDeaths = 0;
+        this.matchWoolPlaced = 0;
+        this.matchPoints = 0;
     }
 
     public void addKill(int pointsAwarded) {

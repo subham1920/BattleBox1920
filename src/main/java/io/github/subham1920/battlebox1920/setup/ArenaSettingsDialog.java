@@ -34,7 +34,7 @@ import java.util.function.Supplier;
 @SuppressWarnings("UnstableApiUsage")
 public final class ArenaSettingsDialog {
 
-    private static final String KEY_ID = "id";
+    private static final String KEY_ID = "arena_id";
     private static final String KEY_DISPLAY_NAME = "display_name";
     private static final String KEY_GAME_MODE = "game_mode";
     private static final String KEY_CENTER_MATERIAL = "center_material";

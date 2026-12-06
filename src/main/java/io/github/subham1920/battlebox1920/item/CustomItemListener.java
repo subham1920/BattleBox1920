@@ -1,5 +1,6 @@
 package io.github.subham1920.battlebox1920.item;
 
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Sound;
 import org.bukkit.entity.LivingEntity;
@@ -66,6 +67,9 @@ public final class CustomItemListener implements Listener {
 
         event.setCancelled(true);
         Player player = event.getPlayer();
+        if (player.getGameMode() == GameMode.SPECTATOR) {
+            return;
+        }
 
         if (def.type() == CustomItemType.SPARK) {
             if (def.offensiveLeftClick()) {

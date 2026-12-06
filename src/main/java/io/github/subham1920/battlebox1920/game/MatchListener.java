@@ -8,6 +8,7 @@ import io.github.subham1920.battlebox1920.arena.reset.ArenaResetStrategy;
 import io.github.subham1920.battlebox1920.config.CenterMaterialType;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
+import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
@@ -18,8 +19,10 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -117,6 +120,12 @@ public final class MatchListener implements Listener {
             return;
         }
 
+        MatchPlayerState mp = match.playerState(player.getUniqueId()).orElse(null);
+        if (mp == null || !mp.isAlive()) {
+            event.setCancelled(true);
+            return;
+        }
+
         Block block = event.getBlock();
         ArenaDefinition arena = match.arena();
         BlockPos pos = BlockPos.fromLocation(block.getLocation());
@@ -191,6 +200,23 @@ public final class MatchListener implements Listener {
     public void onDropItem(@NotNull PlayerDropItemEvent event) {
         if (matchManager.matchForPlayer(event.getPlayer().getUniqueId()).isPresent()) {
             event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onPickupItem(@NotNull EntityPickupItemEvent event) {
+        if (event.getEntity() instanceof Player player
+                && matchManager.matchForPlayer(player.getUniqueId()).isPresent()) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onProjectileLaunch(@NotNull ProjectileLaunchEvent event) {
+        if (event.getEntity() instanceof AbstractArrow arrow
+                && arrow.getShooter() instanceof Player shooter
+                && matchManager.matchForPlayer(shooter.getUniqueId()).isPresent()) {
+            arrow.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
         }
     }
 

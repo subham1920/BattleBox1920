@@ -25,6 +25,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.logging.Logger;
 
@@ -42,6 +43,7 @@ public final class MatchManager implements CombatContext {
     private final KitManager kitManager;
     private final KitLoadoutApplier loadoutApplier;
     private final Supplier<StatsRepository> statsRepositorySupplier;
+    private final Predicate<UUID> inSetupCheck;
     private final Logger logger;
 
     private final ConcurrentHashMap<String, BattleBoxMatch> matchesByArena = new ConcurrentHashMap<>();
@@ -57,6 +59,7 @@ public final class MatchManager implements CombatContext {
             @NotNull KitManager kitManager,
             @NotNull KitLoadoutApplier loadoutApplier,
             @NotNull Supplier<StatsRepository> statsRepositorySupplier,
+            @NotNull Predicate<UUID> inSetupCheck,
             @NotNull Logger logger
     ) {
         this.arenaManager = Objects.requireNonNull(arenaManager, "arenaManager");
@@ -68,6 +71,7 @@ public final class MatchManager implements CombatContext {
         this.kitManager = Objects.requireNonNull(kitManager, "kitManager");
         this.loadoutApplier = Objects.requireNonNull(loadoutApplier, "loadoutApplier");
         this.statsRepositorySupplier = Objects.requireNonNull(statsRepositorySupplier, "statsRepositorySupplier");
+        this.inSetupCheck = Objects.requireNonNull(inSetupCheck, "inSetupCheck");
         this.logger = Objects.requireNonNull(logger, "logger");
     }
 
@@ -80,6 +84,10 @@ public final class MatchManager implements CombatContext {
     }
 
     public boolean joinArena(@NotNull Player player, @Nullable String arenaId) {
+        if (inSetupCheck.test(player.getUniqueId())) {
+            SetupMessages.send(player, "<red>Exit setup mode first with <white>/bb setup exit</white>.</red>");
+            return false;
+        }
         if (matchByPlayer.containsKey(player.getUniqueId())) {
             SetupMessages.send(player, "<red>You are already in a match! Use <white>/bb leave</white> first.</red>");
             return false;

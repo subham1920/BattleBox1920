@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Tracks and ticks active Timed Orbs in a Folia-safe manner, ensuring clean cancellation
@@ -29,6 +30,7 @@ public final class TimedOrbManager {
 
     private final FoliaScheduler scheduler;
     private final ConcurrentHashMap<String, Set<ActiveTimedOrb>> activeByArena = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, AtomicLong> arenaEpochs = new ConcurrentHashMap<>();
 
     public TimedOrbManager(@NotNull FoliaScheduler scheduler) {
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
@@ -52,9 +54,13 @@ public final class TimedOrbManager {
 
         Location anchor = impactLocation.clone();
         String key = (arenaId == null || arenaId.isBlank()) ? GLOBAL_ARENA_KEY : arenaId;
+        long expectedEpoch = epochFor(key).get();
         int fuseTicks = Math.max(TICK_PERIOD, def.fuseTicks());
 
         scheduler.runAtLocation(anchor, () -> {
+            if (epochFor(key).get() != expectedEpoch) {
+                return;
+            }
             ItemDisplay marker = world.spawn(anchor.clone().add(0, 0.35, 0), ItemDisplay.class, display -> {
                 display.setItemStack(new ItemStack(def.material()));
                 display.setBillboard(Display.Billboard.CENTER);
@@ -91,6 +97,7 @@ public final class TimedOrbManager {
 
     public void cancelAllForArena(@NotNull String arenaId) {
         Objects.requireNonNull(arenaId, "arenaId");
+        epochFor(arenaId).incrementAndGet();
         Set<ActiveTimedOrb> set = activeByArena.remove(arenaId);
         if (set == null) {
             return;
@@ -102,6 +109,9 @@ public final class TimedOrbManager {
     }
 
     public void cancelAll() {
+        for (AtomicLong epoch : arenaEpochs.values()) {
+            epoch.incrementAndGet();
+        }
         for (String key : Set.copyOf(activeByArena.keySet())) {
             Set<ActiveTimedOrb> set = activeByArena.remove(key);
             if (set == null) {
@@ -112,6 +122,10 @@ public final class TimedOrbManager {
                 entry.removeMarker();
             }
         }
+    }
+
+    private @NotNull AtomicLong epochFor(@NotNull String key) {
+        return arenaEpochs.computeIfAbsent(key, ignored -> new AtomicLong(0L));
     }
 
     private void cleanupEntry(@NotNull ActiveTimedOrb entry) {
