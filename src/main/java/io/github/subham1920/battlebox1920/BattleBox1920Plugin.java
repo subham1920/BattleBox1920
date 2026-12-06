@@ -9,7 +9,8 @@ import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
 import io.github.subham1920.battlebox1920.config.ConfigLoader;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.core.PlatformSupport;
-import io.github.subham1920.battlebox1920.item.CombatContext;
+import io.github.subham1920.battlebox1920.game.MatchListener;
+import io.github.subham1920.battlebox1920.game.MatchManager;
 import io.github.subham1920.battlebox1920.item.CustomItemFactory;
 import io.github.subham1920.battlebox1920.item.CustomItemListener;
 import io.github.subham1920.battlebox1920.item.CustomItemRegistry;
@@ -53,6 +54,7 @@ public final class BattleBox1920Plugin extends JavaPlugin {
     private TimedOrbManager timedOrbManager;
     private KitManager kitManager;
     private KitLoadoutApplier kitLoadoutApplier;
+    private MatchManager matchManager;
     private @Nullable Metrics metrics;
 
     @Override
@@ -99,14 +101,27 @@ public final class BattleBox1920Plugin extends JavaPlugin {
         );
         this.kitManager.reload();
         this.kitLoadoutApplier = new KitLoadoutApplier(this, customItemRegistry, customItemFactory);
+        this.matchManager = new MatchManager(
+                arenaManager,
+                scheduler,
+                this::getBattleBoxConfig,
+                arenaResetStrategy,
+                timedOrbManager,
+                customItemRegistry,
+                kitManager,
+                kitLoadoutApplier,
+                this::getStatsRepository,
+                getLogger()
+        );
 
         getServer().getPluginManager().registerEvents(new SetupGuiListener(), this);
         getServer().getPluginManager().registerEvents(new SetupSessionListener(setupSessionManager), this);
         getServer().getPluginManager().registerEvents(
-                new CustomItemListener(customItemRegistry, customItemFactory, timedOrbManager, () -> CombatContext.DEFAULT),
+                new CustomItemListener(customItemRegistry, customItemFactory, timedOrbManager, () -> matchManager),
                 this
         );
         getServer().getPluginManager().registerEvents(new KitGuiListener(kitLoadoutApplier), this);
+        getServer().getPluginManager().registerEvents(new MatchListener(matchManager, arenaResetStrategy), this);
 
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event ->
                 event.registrar().register(
@@ -116,9 +131,11 @@ public final class BattleBox1920Plugin extends JavaPlugin {
                                 setupSessionManager,
                                 customItemRegistry,
                                 customItemFactory,
-                                kitManager
+                                kitManager,
+                                matchManager,
+                                this::getStatsRepository
                         ).buildNode(),
-                        "BattleBox1920 administrative commands",
+                        "BattleBox1920 commands",
                         List.of("battlebox")
                 )
         );
@@ -140,6 +157,9 @@ public final class BattleBox1920Plugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (matchManager != null) {
+            matchManager.shutdownAll();
+        }
         if (setupSessionManager != null) {
             setupSessionManager.exitAll();
         }
@@ -246,6 +266,13 @@ public final class BattleBox1920Plugin extends JavaPlugin {
             throw new IllegalStateException("KitLoadoutApplier accessed before plugin enable.");
         }
         return kitLoadoutApplier;
+    }
+
+    public @NotNull MatchManager getMatchManager() {
+        if (matchManager == null) {
+            throw new IllegalStateException("MatchManager accessed before plugin enable.");
+        }
+        return matchManager;
     }
 
     private void initMetrics() {

@@ -40,6 +40,15 @@ BattleBox1920/
 │   │   │   │   ├── GameModeType.java
 │   │   │   │   ├── ServerMode.java
 │   │   │   │   └── StorageType.java
+│   │   │   ├── game/
+│   │   │   │   ├── BattleBoxMatch.java    # Match state machine & round loop
+│   │   │   │   ├── CenterCaptureTracker.java
+│   │   │   │   ├── MatchListener.java     # 1-life combat, capture blocks, join/quit
+│   │   │   │   ├── MatchManager.java      # Multi-arena/dedicated & CombatContext
+│   │   │   │   ├── MatchPlayerState.java  # Pre-match snapshot & 10s damager window
+│   │   │   │   ├── MatchState.java
+│   │   │   │   ├── ScoreCalculator.java
+│   │   │   │   └── TeamRoster.java        # Balanced team assignment
 │   │   │   ├── item/
 │   │   │   │   ├── CombatContext.java
 │   │   │   │   ├── CustomItemDefinition.java
@@ -74,16 +83,19 @@ BattleBox1920/
 │   │   │   │       ├── DeleteConfirmGui.java
 │   │   │   │       ├── SetupGuiListener.java
 │   │   │   │       └── SetupMenuHolder.java
-│   │   │   └── storage/
-│   │   │       ├── LeaderboardCache.java  # TTL cache for top-N & player ranks
-│   │   │       ├── LeaderboardEntry.java
-│   │   │       ├── LeaderboardMetric.java
-│   │   │       ├── PlayerStats.java
-│   │   │       ├── RoundOutcome.java
-│   │   │       ├── SqlDialect.java        # SQLITE, MYSQL, MARIADB, POSTGRESQL strategies
-│   │   │       ├── SqlStatsRepository.java # HikariCP + bounded async executor
-│   │   │       ├── StatsRepository.java
-│   │   │       └── StorageManager.java    # Plugin lifecycle wrapper
+│   │   │   ├── storage/
+│   │   │   │   ├── LeaderboardCache.java  # TTL cache for top-N & player ranks
+│   │   │   │   ├── LeaderboardEntry.java
+│   │   │   │   ├── LeaderboardMetric.java
+│   │   │   │   ├── PlayerStats.java
+│   │   │   │   ├── RoundOutcome.java
+│   │   │   │   ├── SqlDialect.java        # SQLITE, MYSQL, MARIADB, POSTGRESQL strategies
+│   │   │   │   ├── SqlStatsRepository.java # HikariCP + bounded async executor
+│   │   │   │   ├── StatsRepository.java
+│   │   │   │   └── StorageManager.java    # Plugin lifecycle wrapper
+│   │   │   └── ui/
+│   │   │       ├── MatchHudManager.java      # Adventure BossBar & Title cues
+│   │   │       └── MatchSidebarRenderer.java # Paper Sidebar / Folia ActionBar
 │   │   └── resources/
 │   │   │       ├── config.yml                 # Default configuration
 │   │   │       ├── kits.yml                   # Base loadout & 5 default MCCI kits
@@ -94,6 +106,10 @@ BattleBox1920/
 │           │   ├── ArenaDefinitionTest.java
 │           │   └── ArenaRepositoryTest.java
 │           ├── config/ConfigLoaderTest.java
+│           ├── game/
+│           │   ├── CenterCaptureTrackerTest.java
+│           │   ├── ScoreCalculatorTest.java
+│           │   └── TeamRosterTest.java
 │           ├── item/CustomItemRegistryTest.java
 │           ├── kit/
 │           │   ├── KitRepositoryTest.java
@@ -109,7 +125,5 @@ BattleBox1920/
 
 ## Planned Package Expansion
 Subsequent milestones will populate the remaining contracted packages under `io.github.subham1920.battlebox1920`:
-- `game/` — `MatchManager`, `RoundRobinMatch`, `StandaloneMatch`, round loop, kill/capture scoring, spectator handling.
-- `ui/` — MiniMessage formatter, match sidebar/scoreboard, boss bar timer, and result summaries.
 - `integration/` — PlaceholderAPI expansion and AdvancedSlimePaper/Purpur bridge.
 - `api/` — Public interfaces and Paper `Event` classes.

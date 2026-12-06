@@ -1,0 +1,797 @@
+package io.github.subham1920.battlebox1920.game;
+
+import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
+import io.github.subham1920.battlebox1920.arena.BlockPos;
+import io.github.subham1920.battlebox1920.arena.CuboidRegion;
+import io.github.subham1920.battlebox1920.arena.SpawnPoint;
+import io.github.subham1920.battlebox1920.arena.TeamArenaData;
+import io.github.subham1920.battlebox1920.arena.TeamColor;
+import io.github.subham1920.battlebox1920.arena.reset.ArenaResetStrategy;
+import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
+import io.github.subham1920.battlebox1920.config.GameModeType;
+import io.github.subham1920.battlebox1920.config.ServerMode;
+import io.github.subham1920.battlebox1920.core.FoliaScheduler;
+import io.github.subham1920.battlebox1920.item.CustomItemRegistry;
+import io.github.subham1920.battlebox1920.item.TimedOrbManager;
+import io.github.subham1920.battlebox1920.kit.KitDefinition;
+import io.github.subham1920.battlebox1920.kit.KitLoadoutApplier;
+import io.github.subham1920.battlebox1920.kit.KitManager;
+import io.github.subham1920.battlebox1920.kit.KitSelectionTracker;
+import io.github.subham1920.battlebox1920.kit.KitSelectorGui;
+import io.github.subham1920.battlebox1920.setup.SetupMessages;
+import io.github.subham1920.battlebox1920.storage.RoundOutcome;
+import io.github.subham1920.battlebox1920.storage.StatsRepository;
+import io.github.subham1920.battlebox1920.ui.MatchHudManager;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.Sound;
+import org.bukkit.World;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import java.util.logging.Logger;
+
+/**
+ * Single live Battle Box match lifecycle running on an {@link ArenaDefinition}.
+ */
+public final class BattleBoxMatch {
+
+    private static final int LOBBY_COUNTDOWN_SECONDS = 10;
+    private static final int INTERMISSION_SECONDS = 5;
+
+    private final ArenaDefinition arena;
+    private final FoliaScheduler scheduler;
+    private final Supplier<BattleBoxConfig> configSupplier;
+    private final ArenaResetStrategy resetStrategy;
+    private final TimedOrbManager timedOrbManager;
+    private final CustomItemRegistry itemRegistry;
+    private final KitManager kitManager;
+    private final KitLoadoutApplier loadoutApplier;
+    private final StatsRepository statsRepository;
+    private final MatchHudManager hudManager;
+    private final Logger logger;
+    private final Consumer<UUID> onPlayerRemoved;
+
+    private final TeamRoster roster = new TeamRoster();
+    private final ConcurrentHashMap<UUID, MatchPlayerState> playerStates = new ConcurrentHashMap<>();
+    private final EnumMap<TeamColor, Integer> teamScores = new EnumMap<>(TeamColor.class);
+    private final CenterCaptureTracker centerTracker;
+    private final KitSelectionTracker kitTracker;
+
+    private volatile MatchState state = MatchState.WAITING;
+    private volatile int currentRound = 0;
+    private volatile int totalRounds = 1;
+    private volatile int secondsLeft = 0;
+    private volatile int totalPhaseSeconds = 0;
+    private @Nullable ScheduledTask tickTask;
+
+    public BattleBoxMatch(
+            @NotNull ArenaDefinition arena,
+            @NotNull FoliaScheduler scheduler,
+            @NotNull Supplier<BattleBoxConfig> configSupplier,
+            @NotNull ArenaResetStrategy resetStrategy,
+            @NotNull TimedOrbManager timedOrbManager,
+            @NotNull CustomItemRegistry itemRegistry,
+            @NotNull KitManager kitManager,
+            @NotNull KitLoadoutApplier loadoutApplier,
+            @NotNull StatsRepository statsRepository,
+            @NotNull Logger logger,
+            @NotNull Consumer<UUID> onPlayerRemoved
+    ) {
+        this.arena = Objects.requireNonNull(arena, "arena");
+        this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
+        this.configSupplier = Objects.requireNonNull(configSupplier, "configSupplier");
+        this.resetStrategy = Objects.requireNonNull(resetStrategy, "resetStrategy");
+        this.timedOrbManager = Objects.requireNonNull(timedOrbManager, "timedOrbManager");
+        this.itemRegistry = Objects.requireNonNull(itemRegistry, "itemRegistry");
+        this.kitManager = Objects.requireNonNull(kitManager, "kitManager");
+        this.loadoutApplier = Objects.requireNonNull(loadoutApplier, "loadoutApplier");
+        this.statsRepository = Objects.requireNonNull(statsRepository, "statsRepository");
+        this.logger = Objects.requireNonNull(logger, "logger");
+        this.onPlayerRemoved = Objects.requireNonNull(onPlayerRemoved, "onPlayerRemoved");
+
+        CuboidRegion center = arena.centerRegion() != null
+                ? arena.centerRegion()
+                : CuboidRegion.fromCenter3x3(new io.github.subham1920.battlebox1920.arena.BlockPos(0, 64, 0));
+        this.centerTracker = new CenterCaptureTracker(center);
+        this.kitTracker = new KitSelectionTracker(kitManager);
+        for (TeamColor color : TeamColor.values()) {
+            teamScores.put(color, 0);
+        }
+        this.hudManager = new MatchHudManager(scheduler);
+        this.totalRounds = resolveRoundCount(arena, configSupplier.get());
+    }
+
+    public @NotNull ArenaDefinition arena() {
+        return arena;
+    }
+
+    public @NotNull MatchState state() {
+        return state;
+    }
+
+    public int playerCount() {
+        return playerStates.size();
+    }
+
+    public int maxPlayers() {
+        return TeamColor.requiredTeams(arena.gameMode()).size()
+                * Math.max(1, configSupplier.get().rules().teamSize());
+    }
+
+    public boolean canJoin() {
+        return (state == MatchState.WAITING || state == MatchState.STARTING) && playerCount() < maxPlayers();
+    }
+
+    public @NotNull Optional<MatchPlayerState> playerState(@NotNull UUID uuid) {
+        return Optional.ofNullable(playerStates.get(uuid));
+    }
+
+    public boolean areTeammates(@NotNull UUID first, @NotNull UUID second) {
+        MatchPlayerState a = playerStates.get(first);
+        MatchPlayerState b = playerStates.get(second);
+        return a != null && b != null && a.team() == b.team();
+    }
+
+    public @NotNull CenterCaptureTracker centerTracker() {
+        return centerTracker;
+    }
+
+    public @NotNull KitSelectionTracker kitTracker() {
+        return kitTracker;
+    }
+
+    public synchronized void startTickerIfNeeded() {
+        if (tickTask != null && !tickTask.isCancelled()) {
+            return;
+        }
+        tickTask = scheduler.runGlobalTimer(ignored -> onSecondTick(), 20L, 20L);
+    }
+
+    public synchronized boolean joinPlayer(@NotNull Player player) {
+        if (!canJoin()) {
+            return false;
+        }
+        if (playerStates.containsKey(player.getUniqueId())) {
+            return true;
+        }
+        World world = Bukkit.getWorld(arena.worldName());
+        if (world == null || arena.lobbySpawn() == null) {
+            return false;
+        }
+
+        BattleBoxConfig config = configSupplier.get();
+        MatchPlayerState.PlayerSnapshot snapshot = config.serverMode() == ServerMode.MULTI_ARENA
+                ? MatchPlayerState.PlayerSnapshot.capture(player)
+                : null;
+
+        TeamColor assigned = roster.assignSmallestTeam(
+                player.getUniqueId(),
+                arena.gameMode(),
+                config.rules().teamSize()
+        );
+        MatchPlayerState mpState = new MatchPlayerState(player.getUniqueId(), player.getName(), assigned, snapshot);
+        playerStates.put(player.getUniqueId(), mpState);
+
+        Location lobbyLoc = arena.lobbySpawn().toLocation(world);
+        player.teleportAsync(lobbyLoc);
+        scheduler.runForEntity(player, () -> {
+            resetPlayerVitals(player, GameMode.ADVENTURE);
+            player.getInventory().clear();
+            player.getInventory().setArmorContents(new ItemStack[4]);
+            player.getInventory().setItemInOffHand(ItemStack.empty());
+            hudManager.attachPlayer(player);
+        }, null);
+
+        statsRepository.loadOrCreate(player.getUniqueId(), player.getName());
+
+        broadcast("<green><player></green> <gray>joined the match</gray> <dark_gray>("
+                        + playerCount() + "/" + maxPlayers() + ")</dark_gray>",
+                Placeholder.unparsed("player", player.getName()));
+
+        startTickerIfNeeded();
+        if (state == MatchState.WAITING && roster.activeTeams().size() >= 2) {
+            state = MatchState.STARTING;
+            secondsLeft = LOBBY_COUNTDOWN_SECONDS;
+            totalPhaseSeconds = LOBBY_COUNTDOWN_SECONDS;
+        }
+        refreshHud();
+        return true;
+    }
+
+    public synchronized void leavePlayer(@NotNull Player player, boolean shuttingDown) {
+        MatchPlayerState removed = playerStates.remove(player.getUniqueId());
+        if (removed == null) {
+            return;
+        }
+        roster.remove(player.getUniqueId());
+        kitTracker.releasePlayer(player.getUniqueId());
+        onPlayerRemoved.accept(player.getUniqueId());
+
+        if (!shuttingDown) {
+            hudManager.detachPlayer(player);
+            MatchPlayerState.PlayerSnapshot snapshot = removed.preMatchSnapshot();
+            if (snapshot != null && configSupplier.get().serverMode() == ServerMode.MULTI_ARENA) {
+                player.teleportAsync(snapshot.location());
+                scheduler.runForEntity(player, () -> snapshot.restoreTo(player), null);
+            }
+            broadcast("<yellow><player></yellow> <gray>left the match.</gray>",
+                    Placeholder.unparsed("player", player.getName()));
+
+            if (state == MatchState.STARTING && roster.activeTeams().size() < 2) {
+                state = MatchState.WAITING;
+                secondsLeft = 0;
+                totalPhaseSeconds = 0;
+                broadcast("<yellow>Not enough players — countdown cancelled.</yellow>");
+            }
+            refreshHud();
+        }
+    }
+
+    public synchronized boolean forceStart() {
+        if ((state != MatchState.WAITING && state != MatchState.STARTING) || playerStates.isEmpty()) {
+            return false;
+        }
+        beginMatch();
+        return true;
+    }
+
+    public synchronized void openKitSelector(@NotNull Player player) {
+        if (state != MatchState.KIT_SELECTION) {
+            SetupMessages.send(player, "<red>Kit selection is only available before a round begins.</red>");
+            return;
+        }
+        MatchPlayerState mp = playerStates.get(player.getUniqueId());
+        if (mp == null) {
+            return;
+        }
+        KitSelectorGui.open(player, mp.team(), kitManager, kitTracker, itemRegistry);
+    }
+
+    public synchronized void onCenterBlockPlaced(@NotNull BlockPos pos, @NotNull MatchPlayerState placer) {
+        if (state != MatchState.ACTIVE) {
+            return;
+        }
+        centerTracker.recordPlacement(pos, placer.team());
+        placer.addWoolPlaced();
+        refreshHud();
+        centerTracker.checkFullCapture().ifPresent(this::endRound);
+    }
+
+    public synchronized void onCenterBlockBroken(@NotNull BlockPos pos) {
+        if (state != MatchState.ACTIVE) {
+            return;
+        }
+        centerTracker.recordBreak(pos);
+        refreshHud();
+    }
+
+    public synchronized void handleElimination(@NotNull Player victim, @Nullable UUID killerUuid) {
+        if (state != MatchState.ACTIVE) {
+            return;
+        }
+        MatchPlayerState victimState = playerStates.get(victim.getUniqueId());
+        if (victimState == null || !victimState.isAlive()) {
+            return;
+        }
+
+        UUID attributedKiller = killerUuid;
+        if (attributedKiller == null) {
+            attributedKiller = victimState.recentDamager(System.currentTimeMillis());
+        }
+        if (attributedKiller != null && attributedKiller.equals(victim.getUniqueId())) {
+            attributedKiller = null;
+        }
+
+        victimState.addDeath();
+
+        ScoreCalculator calculator = new ScoreCalculator(configSupplier.get().rules());
+        MatchPlayerState killerState = attributedKiller != null ? playerStates.get(attributedKiller) : null;
+        if (killerState != null && killerState.team() != victimState.team()) {
+            int killPts = calculator.killPoints(1);
+            killerState.addKill(killPts);
+            addTeamScore(killerState.team(), killPts);
+            broadcast("<color:" + victimState.team().textColor().asHexString() + "><victim></color> "
+                            + "<gray>was eliminated by</gray> "
+                            + "<color:" + killerState.team().textColor().asHexString() + "><killer></color> "
+                            + "<gold>(+" + killPts + " pts)</gold>",
+                    Placeholder.unparsed("victim", victim.getName()),
+                    Placeholder.unparsed("killer", killerState.name()));
+        } else {
+            broadcast("<color:" + victimState.team().textColor().asHexString() + "><victim></color> <gray>was eliminated.</gray>",
+                    Placeholder.unparsed("victim", victim.getName()));
+        }
+
+        World world = Bukkit.getWorld(arena.worldName());
+        SpawnPoint specSpawn = arena.spectatorSpawn();
+        if (world != null && specSpawn != null) {
+            victim.teleportAsync(specSpawn.toLocation(world));
+        }
+        scheduler.runForEntity(victim, () -> {
+            resetPlayerVitals(victim, GameMode.SPECTATOR);
+            victim.getInventory().clear();
+            victim.playSound(victim.getLocation(), Sound.ENTITY_PLAYER_DEATH, 0.8f, 1.0f);
+        }, null);
+
+        refreshHud();
+    }
+
+    public synchronized void shutdown() {
+        if (tickTask != null) {
+            tickTask.cancel();
+            tickTask = null;
+        }
+        timedOrbManager.cancelAllForArena(arena.id());
+        kitTracker.clearAll();
+        for (UUID uuid : List.copyOf(playerStates.keySet())) {
+            MatchPlayerState state = playerStates.remove(uuid);
+            onPlayerRemoved.accept(uuid);
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null && player.isOnline()) {
+                hudManager.detachPlayer(player);
+                if (state != null && state.preMatchSnapshot() != null
+                        && configSupplier.get().serverMode() == ServerMode.MULTI_ARENA) {
+                    player.teleportAsync(state.preMatchSnapshot().location());
+                    state.preMatchSnapshot().restoreTo(player);
+                }
+            }
+        }
+        roster.clear();
+        state = MatchState.WAITING;
+    }
+
+    private synchronized void onSecondTick() {
+        if (playerStates.isEmpty() && state != MatchState.WAITING) {
+            state = MatchState.WAITING;
+            currentRound = 0;
+            secondsLeft = 0;
+            timedOrbManager.cancelAllForArena(arena.id());
+            return;
+        }
+
+        switch (state) {
+            case WAITING -> {
+                // Idle
+            }
+            case STARTING -> {
+                if (secondsLeft <= 0) {
+                    beginMatch();
+                } else {
+                    if (secondsLeft <= 3 || secondsLeft == 5 || secondsLeft == 10) {
+                        hudManager.showTitleAndSound(
+                                playerStates.values(),
+                                "<yellow><bold>" + secondsLeft + "</bold></yellow>",
+                                "<gray>Match starting soon</gray>",
+                                Sound.BLOCK_NOTE_BLOCK_PLING,
+                                1.0f
+                        );
+                    }
+                    secondsLeft--;
+                }
+            }
+            case KIT_SELECTION -> {
+                if (secondsLeft <= 0) {
+                    startActiveRound();
+                } else {
+                    if (secondsLeft <= 3) {
+                        hudManager.showTitleAndSound(
+                                playerStates.values(),
+                                "<aqua><bold>" + secondsLeft + "</bold></aqua>",
+                                "<gray>Gates opening soon!</gray>",
+                                Sound.BLOCK_NOTE_BLOCK_HAT,
+                                1.2f
+                        );
+                    }
+                    secondsLeft--;
+                }
+            }
+            case ACTIVE -> {
+                if (secondsLeft <= 0) {
+                    endRound(centerTracker.resolveTimeoutWinner().orElse(null));
+                } else {
+                    secondsLeft--;
+                }
+            }
+            case ROUND_END -> {
+                if (secondsLeft <= 0) {
+                    if (currentRound < totalRounds) {
+                        state = MatchState.RESETTING;
+                        resetStrategy.resetArena(arena).thenRun(() -> scheduler.runGlobal(this::startNextRound));
+                    } else {
+                        endMatch();
+                    }
+                } else {
+                    secondsLeft--;
+                }
+            }
+            case MATCH_END -> {
+                if (secondsLeft <= 0) {
+                    finishAndResetMatch();
+                } else {
+                    secondsLeft--;
+                }
+            }
+            case RESETTING -> {
+                // Waiting on async region reset callback
+            }
+        }
+        refreshHud();
+    }
+
+    private synchronized void beginMatch() {
+        BattleBoxConfig config = configSupplier.get();
+        this.totalRounds = resolveRoundCount(arena, config);
+        this.currentRound = 0;
+
+        roster.rebalance(arena.gameMode(), config.rules().teamSize());
+        for (MatchPlayerState mp : playerStates.values()) {
+            roster.teamOf(mp.uuid()).ifPresent(mp::setTeam);
+        }
+        for (TeamColor color : TeamColor.values()) {
+            teamScores.put(color, 0);
+        }
+        kitTracker.clearAll();
+
+        state = MatchState.RESETTING;
+        resetStrategy.captureBaseline(arena).thenRun(() -> scheduler.runGlobal(this::startNextRound));
+    }
+
+    private synchronized void startNextRound() {
+        if (playerStates.isEmpty()) {
+            state = MatchState.WAITING;
+            return;
+        }
+        currentRound++;
+        centerTracker.reset();
+        for (MatchPlayerState mp : playerStates.values()) {
+            mp.resetRoundCounters();
+        }
+
+        state = MatchState.KIT_SELECTION;
+        secondsLeft = arena.kitSelectionSeconds();
+        totalPhaseSeconds = arena.kitSelectionSeconds();
+
+        sealGates(true);
+
+        World world = Bukkit.getWorld(arena.worldName());
+        for (MatchPlayerState mp : playerStates.values()) {
+            Player player = Bukkit.getPlayer(mp.uuid());
+            if (player == null || !player.isOnline()) {
+                continue;
+            }
+            TeamArenaData teamData = arena.teams().get(mp.team());
+            if (world != null && teamData != null && teamData.spawn() != null) {
+                player.teleportAsync(teamData.spawn().toLocation(world));
+            }
+            scheduler.runForEntity(player, () -> {
+                resetPlayerVitals(player, GameMode.ADVENTURE);
+                player.getInventory().clear();
+                KitSelectorGui.open(player, mp.team(), kitManager, kitTracker, itemRegistry);
+            }, null);
+        }
+
+        broadcast("<aqua><bold>Round " + currentRound + "/" + totalRounds + "</bold></aqua> <gray>— Choose your kit!</gray>");
+        refreshHud();
+    }
+
+    private synchronized void startActiveRound() {
+        state = MatchState.ACTIVE;
+        secondsLeft = arena.roundDurationSeconds();
+        totalPhaseSeconds = arena.roundDurationSeconds();
+
+        sealGates(false);
+
+        for (MatchPlayerState mp : playerStates.values()) {
+            Player player = Bukkit.getPlayer(mp.uuid());
+            if (player == null || !player.isOnline()) {
+                continue;
+            }
+            KitDefinition kit = kitTracker.assignDefaultUnclaimedKit(mp.team(), mp.uuid())
+                    .orElse(null);
+            scheduler.runForEntity(player, () -> {
+                player.closeInventory();
+                resetPlayerVitals(player, GameMode.SURVIVAL);
+                if (kit != null) {
+                    loadoutApplier.applyLoadout(
+                            player,
+                            mp.team(),
+                            arena.centerMaterial(),
+                            kitManager.baseLoadout(),
+                            kit
+                    );
+                }
+            }, null);
+        }
+
+        hudManager.showTitleAndSound(
+                playerStates.values(),
+                "<green><bold>FIGHT!</bold></green>",
+                "<gray>Capture the 3x3 center!</gray>",
+                Sound.ENTITY_ENDER_DRAGON_GROWL,
+                1.2f
+        );
+        refreshHud();
+    }
+
+    private synchronized void endRound(@Nullable TeamColor winningTeam) {
+        if (state != MatchState.ACTIVE) {
+            return;
+        }
+        state = MatchState.ROUND_END;
+        secondsLeft = INTERMISSION_SECONDS;
+        totalPhaseSeconds = INTERMISSION_SECONDS;
+
+        timedOrbManager.cancelAllForArena(arena.id());
+
+        ScoreCalculator calculator = new ScoreCalculator(configSupplier.get().rules());
+
+        for (MatchPlayerState mp : playerStates.values()) {
+            RoundOutcome outcome;
+            if (winningTeam == null) {
+                outcome = RoundOutcome.DRAW;
+            } else if (mp.team() == winningTeam) {
+                outcome = RoundOutcome.WIN;
+            } else {
+                outcome = RoundOutcome.LOSS;
+            }
+
+            int teamCount = roster.teamSize(mp.team());
+            int bonus = calculator.roundOutcomeBonus(outcome, teamCount);
+            if (bonus > 0) {
+                mp.addPoints(bonus);
+                addTeamScore(mp.team(), bonus);
+            }
+
+            statsRepository.recordRoundResult(
+                    mp.uuid(),
+                    mp.name(),
+                    mp.roundKills(),
+                    mp.roundDeaths(),
+                    mp.roundWoolPlaced(),
+                    mp.roundPoints(),
+                    outcome
+            );
+        }
+
+        if (winningTeam != null) {
+            String hex = winningTeam.textColor().asHexString();
+            hudManager.showTitleAndSound(
+                    playerStates.values(),
+                    "<color:" + hex + "><bold>" + winningTeam.displayName().toUpperCase() + " WINS ROUND!</bold></color>",
+                    "<gray>Round " + currentRound + " of " + totalRounds + "</gray>",
+                    Sound.UI_TOAST_CHALLENGE_COMPLETE,
+                    1.1f
+            );
+            broadcast("<color:" + hex + "><bold>" + winningTeam.displayName() + "</bold></color> <green>won Round " + currentRound + "!</green>");
+        } else {
+            hudManager.showTitleAndSound(
+                    playerStates.values(),
+                    "<yellow><bold>ROUND DRAW</bold></yellow>",
+                    "<gray>No strict majority in center</gray>",
+                    Sound.BLOCK_NOTE_BLOCK_BASS,
+                    1.0f
+            );
+            broadcast("<yellow>Round " + currentRound + " ended in a draw!</yellow>");
+        }
+        refreshHud();
+    }
+
+    private synchronized void endMatch() {
+        state = MatchState.MATCH_END;
+        secondsLeft = INTERMISSION_SECONDS;
+        totalPhaseSeconds = INTERMISSION_SECONDS;
+
+        TeamColor winningTeam = resolveMatchWinningTeam();
+        for (MatchPlayerState mp : playerStates.values()) {
+            boolean won = winningTeam != null && mp.team() == winningTeam;
+            statsRepository.recordMatchResult(mp.uuid(), mp.name(), won);
+            kitTracker.getSelectedKitId(mp.uuid())
+                    .ifPresent(kitId -> statsRepository.updateFavoriteKit(mp.uuid(), kitId));
+        }
+
+        if (winningTeam != null) {
+            String hex = winningTeam.textColor().asHexString();
+            hudManager.showTitleAndSound(
+                    playerStates.values(),
+                    "<color:" + hex + "><bold>" + winningTeam.displayName().toUpperCase() + " VICTORY!</bold></color>",
+                    "<gold>Match Complete</gold>",
+                    Sound.UI_TOAST_CHALLENGE_COMPLETE,
+                    1.0f
+            );
+            broadcast("<gold><bold>=== Match Results ===</bold></gold>");
+            broadcast("<gray>Winner:</gray> <color:" + hex + "><bold>" + winningTeam.displayName() + "</bold></color> <gold>("
+                    + teamScores.getOrDefault(winningTeam, 0) + " pts)</gold>");
+        } else {
+            broadcast("<gold><bold>=== Match Complete (Tie) ===</bold></gold>");
+        }
+
+        List<MatchPlayerState> topPlayers = playerStates.values().stream()
+                .sorted(Comparator.comparingInt(MatchPlayerState::matchPoints).reversed())
+                .limit(3)
+                .toList();
+        for (int i = 0; i < topPlayers.size(); i++) {
+            MatchPlayerState top = topPlayers.get(i);
+            broadcast("<yellow>#" + (i + 1) + "</yellow> <white><name></white> <dark_gray>-</dark_gray> <gold>"
+                            + top.matchPoints() + " pts</gold> <gray>(" + top.matchKills() + " kills)</gray>",
+                    Placeholder.unparsed("name", top.name()));
+        }
+        refreshHud();
+    }
+
+    private synchronized void finishAndResetMatch() {
+        state = MatchState.RESETTING;
+        timedOrbManager.cancelAllForArena(arena.id());
+        kitTracker.clearAll();
+
+        BattleBoxConfig config = configSupplier.get();
+        resetStrategy.resetArena(arena).thenRun(() -> scheduler.runGlobal(() -> {
+            if (config.serverMode() == ServerMode.MULTI_ARENA) {
+                for (UUID uuid : List.copyOf(playerStates.keySet())) {
+                    MatchPlayerState mp = playerStates.remove(uuid);
+                    roster.remove(uuid);
+                    onPlayerRemoved.accept(uuid);
+                    Player player = Bukkit.getPlayer(uuid);
+                    if (player != null && player.isOnline()) {
+                        hudManager.detachPlayer(player);
+                        if (mp != null && mp.preMatchSnapshot() != null) {
+                            player.teleportAsync(mp.preMatchSnapshot().location());
+                            scheduler.runForEntity(player, () -> mp.preMatchSnapshot().restoreTo(player), null);
+                        }
+                    }
+                }
+                state = MatchState.WAITING;
+                currentRound = 0;
+            } else {
+                // DEDICATED mode: keep players and start next match cycle
+                World world = Bukkit.getWorld(arena.worldName());
+                SpawnPoint lobby = arena.lobbySpawn();
+                for (MatchPlayerState mp : playerStates.values()) {
+                    mp.resetRoundCounters();
+                    Player player = Bukkit.getPlayer(mp.uuid());
+                    if (player != null && player.isOnline()) {
+                        if (world != null && lobby != null) {
+                            player.teleportAsync(lobby.toLocation(world));
+                        }
+                        scheduler.runForEntity(player, () -> {
+                            resetPlayerVitals(player, GameMode.ADVENTURE);
+                            player.getInventory().clear();
+                            player.getInventory().setArmorContents(new ItemStack[4]);
+                        }, null);
+                    }
+                }
+                currentRound = 0;
+                if (roster.activeTeams().size() >= 2) {
+                    state = MatchState.STARTING;
+                    secondsLeft = LOBBY_COUNTDOWN_SECONDS;
+                    totalPhaseSeconds = LOBBY_COUNTDOWN_SECONDS;
+                } else {
+                    state = MatchState.WAITING;
+                    secondsLeft = 0;
+                }
+                refreshHud();
+            }
+        }));
+    }
+
+    private void sealGates(boolean seal) {
+        World world = Bukkit.getWorld(arena.worldName());
+        if (world == null) {
+            return;
+        }
+        for (Map.Entry<TeamColor, TeamArenaData> entry : arena.teams().entrySet()) {
+            CuboidRegion gate = entry.getValue().gateRegion();
+            if (gate == null) {
+                continue;
+            }
+            Material mat = seal ? entry.getKey().glassMaterial() : Material.AIR;
+            Map<Long, List<BlockPos>> byChunk = new HashMap<>();
+            gate.forEachBlock(pos -> {
+                long key = CuboidRegion.packChunkKey(pos.chunkX(), pos.chunkZ());
+                byChunk.computeIfAbsent(key, ignored -> new ArrayList<>()).add(pos);
+            });
+            for (Map.Entry<Long, List<BlockPos>> chunkEntry : byChunk.entrySet()) {
+                int cx = CuboidRegion.unpackChunkX(chunkEntry.getKey());
+                int cz = CuboidRegion.unpackChunkZ(chunkEntry.getKey());
+                List<BlockPos> positions = chunkEntry.getValue();
+                scheduler.runAtChunk(world, cx, cz, () -> {
+                    for (BlockPos pos : positions) {
+                        world.getBlockAt(pos.x(), pos.y(), pos.z()).setType(mat, false);
+                    }
+                });
+            }
+        }
+    }
+
+    private void refreshHud() {
+        Map<String, TeamColor> nameTeams = new HashMap<>();
+        for (MatchPlayerState mp : playerStates.values()) {
+            nameTeams.put(mp.name(), mp.team());
+        }
+        hudManager.updateAll(
+                arena.displayName(),
+                state,
+                currentRound,
+                totalRounds,
+                secondsLeft,
+                totalPhaseSeconds,
+                playerStates.values(),
+                Collections.unmodifiableMap(new EnumMap<>(teamScores)),
+                centerTracker.getBlockCounts(),
+                centerTracker.totalBlocks(),
+                nameTeams
+        );
+    }
+
+    private void broadcast(@NotNull String miniMessage, net.kyori.adventure.text.minimessage.tag.resolver.TagResolver... resolvers) {
+        for (UUID uuid : playerStates.keySet()) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null && player.isOnline()) {
+                SetupMessages.send(player, miniMessage, resolvers);
+            }
+        }
+    }
+
+    private void addTeamScore(@NotNull TeamColor team, int delta) {
+        teamScores.merge(team, delta, Integer::sum);
+    }
+
+    private @Nullable TeamColor resolveMatchWinningTeam() {
+        TeamColor best = null;
+        int max = -1;
+        boolean tied = false;
+        for (TeamColor color : roster.activeTeams()) {
+            int score = teamScores.getOrDefault(color, 0);
+            if (score > max) {
+                max = score;
+                best = color;
+                tied = false;
+            } else if (score == max) {
+                tied = true;
+            }
+        }
+        return tied ? null : best;
+    }
+
+    private static int resolveRoundCount(@NotNull ArenaDefinition arena, @NotNull BattleBoxConfig config) {
+        int configured = Math.max(1, config.rules().rounds());
+        if (arena.gameMode() == GameModeType.STANDALONE_4V4
+                && config.gameMode() == GameModeType.ROUND_ROBIN_4X4
+                && configured == 3) {
+            return 1;
+        }
+        return configured;
+    }
+
+    private static void resetPlayerVitals(@NotNull Player player, @NotNull GameMode mode) {
+        player.setGameMode(mode);
+        AttributeInstance maxAttr = player.getAttribute(Attribute.MAX_HEALTH);
+        double maxHealth = maxAttr != null ? maxAttr.getValue() : 20.0;
+        player.setHealth(maxHealth);
+        player.setFoodLevel(20);
+        player.setSaturation(20.0f);
+        player.setFireTicks(0);
+        player.getActivePotionEffects().forEach(effect -> player.removePotionEffect(effect.getType()));
+    }
+}

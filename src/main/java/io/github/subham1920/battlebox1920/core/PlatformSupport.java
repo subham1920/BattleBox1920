@@ -25,6 +25,13 @@ public final class PlatformSupport {
     }
 
     /**
+     * Alias for {@link #isFoliaCompatible()}.
+     */
+    public static boolean isFolia() {
+        return isFoliaCompatible();
+    }
+
+    /**
      * Returns the human-readable server brand name reported by Paper's {@link ServerBuildInfo}.
      *
      * @return server brand name

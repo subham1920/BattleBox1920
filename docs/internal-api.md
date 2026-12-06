@@ -113,7 +113,15 @@ kits:
         amount: 2
 ```
 
-## 5. Planned Bukkit/Paper Events
+## 5. Match Engine & Live HUD (`io.github.subham1920.battlebox1920.game`, `ui`)
+- `MatchState`: `WAITING` → `STARTING` → `KIT_SELECTION` → `ACTIVE` → `ROUND_END` → `MATCH_END` → `RESETTING`.
+- `CenterCaptureTracker`: Tracks 3×3 center block ownership (`checkFullCapture()` triggers instant round win; `resolveTimeoutWinner()` resolves strict majority or draw).
+- `ScoreCalculator`: Computes kill points (`points-per-kill`) and team-split round bonuses (`points-round-win-split / teamSize`, `points-round-draw-split / teamSize`).
+- `TeamRoster`: Balances players across `RED`/`BLUE` (`STANDALONE_4V4`) or `RED`/`BLUE`/`LIME`/`YELLOW` (`ROUND_ROBIN_4X4`).
+- `BattleBoxMatch` & `MatchManager`: Manages match lifecycles, `MULTI_ARENA` snapshot restore vs. `DEDICATED` continuous cycles, 1-life spectator elimination, gate sealing/clearing, and `CombatContext` team/arena queries.
+- `MatchHudManager` & `MatchSidebarRenderer`: Adventure `BossBar`, `Title` cues, flicker-free Paper/Purpur `Score#customName` + `NumberFormat.blank()` sidebars, and Folia `ActionBar` fallback when `PlatformSupport.isFolia()` is `true`.
+
+## 6. Planned Bukkit/Paper Events
 All custom events live in `io.github.subham1920.battlebox1920.api.event` and are dispatched on the owning region/global thread:
 - `MatchStartEvent` — Fired when a `ROUND_ROBIN_4X4` or `STANDALONE_4V4` match transitions from lobby/queue to active play.
 - `RoundStartEvent` — Fired at the beginning of each round (after kit selection or countdown).

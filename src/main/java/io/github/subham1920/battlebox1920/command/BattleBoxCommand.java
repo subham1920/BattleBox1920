@@ -7,6 +7,8 @@ import com.mojang.brigadier.tree.LiteralCommandNode;
 import io.github.subham1920.battlebox1920.BattleBox1920Plugin;
 import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
 import io.github.subham1920.battlebox1920.arena.ArenaManager;
+import io.github.subham1920.battlebox1920.game.BattleBoxMatch;
+import io.github.subham1920.battlebox1920.game.MatchManager;
 import io.github.subham1920.battlebox1920.item.CustomItemDefinition;
 import io.github.subham1920.battlebox1920.item.CustomItemFactory;
 import io.github.subham1920.battlebox1920.item.CustomItemRegistry;
@@ -14,15 +16,24 @@ import io.github.subham1920.battlebox1920.kit.KitManager;
 import io.github.subham1920.battlebox1920.setup.SetupMessages;
 import io.github.subham1920.battlebox1920.setup.SetupSessionManager;
 import io.github.subham1920.battlebox1920.setup.gui.ArenaDashboardGui;
+import io.github.subham1920.battlebox1920.storage.LeaderboardEntry;
+import io.github.subham1920.battlebox1920.storage.LeaderboardMetric;
+import io.github.subham1920.battlebox1920.storage.PlayerStats;
+import io.github.subham1920.battlebox1920.storage.StatsRepository;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import org.bukkit.Bukkit;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * Brigadier {@code /bb} ({@code /battlebox}) administrative command tree.
@@ -38,6 +49,8 @@ public final class BattleBoxCommand {
     private final CustomItemRegistry itemRegistry;
     private final CustomItemFactory itemFactory;
     private final KitManager kitManager;
+    private final MatchManager matchManager;
+    private final Supplier<StatsRepository> statsRepositorySupplier;
 
     public BattleBoxCommand(
             @NotNull BattleBox1920Plugin plugin,
@@ -45,7 +58,9 @@ public final class BattleBoxCommand {
             @NotNull SetupSessionManager setupManager,
             @NotNull CustomItemRegistry itemRegistry,
             @NotNull CustomItemFactory itemFactory,
-            @NotNull KitManager kitManager
+            @NotNull KitManager kitManager,
+            @NotNull MatchManager matchManager,
+            @NotNull Supplier<StatsRepository> statsRepositorySupplier
     ) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.arenaManager = Objects.requireNonNull(arenaManager, "arenaManager");
@@ -53,12 +68,135 @@ public final class BattleBoxCommand {
         this.itemRegistry = Objects.requireNonNull(itemRegistry, "itemRegistry");
         this.itemFactory = Objects.requireNonNull(itemFactory, "itemFactory");
         this.kitManager = Objects.requireNonNull(kitManager, "kitManager");
+        this.matchManager = Objects.requireNonNull(matchManager, "matchManager");
+        this.statsRepositorySupplier = Objects.requireNonNull(statsRepositorySupplier, "statsRepositorySupplier");
     }
 
     public @NotNull LiteralCommandNode<CommandSourceStack> buildNode() {
         return Commands.literal("bb")
-                .requires(source -> source.getSender().hasPermission(ADMIN_PERMISSION))
+                .then(Commands.literal("join")
+                        .executes(ctx -> {
+                            Player player = requirePlayer(ctx.getSource().getSender());
+                            if (player != null) {
+                                matchManager.joinArena(player, null);
+                            }
+                            return Command.SINGLE_SUCCESS;
+                        })
+                        .then(Commands.argument("arenaId", StringArgumentType.word())
+                                .suggests((ctx, builder) -> {
+                                    String remaining = builder.getRemainingLowerCase();
+                                    for (ArenaDefinition arena : arenaManager.readyArenas()) {
+                                        if (arena.id().startsWith(remaining)) {
+                                            builder.suggest(arena.id());
+                                        }
+                                    }
+                                    return builder.buildFuture();
+                                })
+                                .executes(ctx -> {
+                                    Player player = requirePlayer(ctx.getSource().getSender());
+                                    if (player != null) {
+                                        matchManager.joinArena(player, StringArgumentType.getString(ctx, "arenaId"));
+                                    }
+                                    return Command.SINGLE_SUCCESS;
+                                })))
+                .then(Commands.literal("leave")
+                        .executes(ctx -> {
+                            Player player = requirePlayer(ctx.getSource().getSender());
+                            if (player != null) {
+                                matchManager.leaveMatch(player);
+                            }
+                            return Command.SINGLE_SUCCESS;
+                        }))
+                .then(Commands.literal("kit")
+                        .executes(ctx -> {
+                            Player player = requirePlayer(ctx.getSource().getSender());
+                            if (player == null) {
+                                return Command.SINGLE_SUCCESS;
+                            }
+                            BattleBoxMatch match = matchManager.matchForPlayer(player.getUniqueId()).orElse(null);
+                            if (match == null) {
+                                SetupMessages.send(player, "<red>You are not in an active match.</red>");
+                                return Command.SINGLE_SUCCESS;
+                            }
+                            match.openKitSelector(player);
+                            return Command.SINGLE_SUCCESS;
+                        }))
+                .then(Commands.literal("stats")
+                        .executes(ctx -> {
+                            Player player = requirePlayer(ctx.getSource().getSender());
+                            if (player != null) {
+                                showStats(player, player.getUniqueId(), player.getName());
+                            }
+                            return Command.SINGLE_SUCCESS;
+                        })
+                        .then(Commands.argument("player", StringArgumentType.word())
+                                .suggests((ctx, builder) -> {
+                                    String remaining = builder.getRemainingLowerCase();
+                                    for (Player online : Bukkit.getOnlinePlayers()) {
+                                        if (online.getName().toLowerCase(Locale.ROOT).startsWith(remaining)) {
+                                            builder.suggest(online.getName());
+                                        }
+                                    }
+                                    return builder.buildFuture();
+                                })
+                                .executes(ctx -> {
+                                    CommandSender sender = ctx.getSource().getSender();
+                                    String targetName = StringArgumentType.getString(ctx, "player");
+                                    Player online = Bukkit.getPlayerExact(targetName);
+                                    if (online != null) {
+                                        showStats(sender, online.getUniqueId(), online.getName());
+                                        return Command.SINGLE_SUCCESS;
+                                    }
+                                    OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(targetName);
+                                    if (cached == null || cached.getName() == null) {
+                                        SetupMessages.send(sender, "<red>Player <yellow><name></yellow> has not played on this server.</red>",
+                                                Placeholder.unparsed("name", targetName));
+                                        return Command.SINGLE_SUCCESS;
+                                    }
+                                    showStats(sender, cached.getUniqueId(), cached.getName());
+                                    return Command.SINGLE_SUCCESS;
+                                })))
+                .then(Commands.literal("top")
+                        .executes(ctx -> {
+                            showTop(ctx.getSource().getSender(), LeaderboardMetric.POINTS);
+                            return Command.SINGLE_SUCCESS;
+                        })
+                        .then(Commands.argument("metric", StringArgumentType.word())
+                                .suggests((ctx, builder) -> {
+                                    String remaining = builder.getRemainingLowerCase();
+                                    for (String key : List.of("points", "kills", "wins", "round_wins", "wool")) {
+                                        if (key.startsWith(remaining)) {
+                                            builder.suggest(key);
+                                        }
+                                    }
+                                    return builder.buildFuture();
+                                })
+                                .executes(ctx -> {
+                                    LeaderboardMetric metric = parseMetric(StringArgumentType.getString(ctx, "metric"));
+                                    showTop(ctx.getSource().getSender(), metric);
+                                    return Command.SINGLE_SUCCESS;
+                                })))
+                .then(Commands.literal("forcestart")
+                        .requires(source -> source.getSender().hasPermission(ADMIN_PERMISSION))
+                        .executes(ctx -> {
+                            Player player = requirePlayer(ctx.getSource().getSender());
+                            if (player == null) {
+                                return Command.SINGLE_SUCCESS;
+                            }
+                            BattleBoxMatch match = matchManager.matchForPlayer(player.getUniqueId()).orElse(null);
+                            if (match == null) {
+                                SetupMessages.send(player, "<red>Join a waiting arena first with <white>/bb join</white>.</red>");
+                                return Command.SINGLE_SUCCESS;
+                            }
+                            if (!match.forceStart()) {
+                                SetupMessages.send(player, "<red>Match cannot be force-started from its current state.</red>");
+                            } else {
+                                SetupMessages.send(player, "<green>Force-started Battle Box match!</green>");
+                            }
+                            return Command.SINGLE_SUCCESS;
+                        }))
                 .then(Commands.literal("setup")
+                        .requires(source -> source.getSender().hasPermission(ADMIN_PERMISSION))
                         .executes(ctx -> {
                             Player player = requirePlayer(ctx.getSource().getSender());
                             if (player == null) {
@@ -123,6 +261,7 @@ public final class BattleBoxCommand {
                                     return Command.SINGLE_SUCCESS;
                                 })))
                 .then(Commands.literal("giveitem")
+                        .requires(source -> source.getSender().hasPermission(ADMIN_PERMISSION))
                         .then(Commands.argument("itemId", StringArgumentType.word())
                                 .suggests((ctx, builder) -> {
                                     String remaining = builder.getRemaining().toUpperCase(Locale.ROOT);
@@ -145,6 +284,7 @@ public final class BattleBoxCommand {
                                                 IntegerArgumentType.getInteger(ctx, "amount")
                                         )))))
                 .then(Commands.literal("reload")
+                        .requires(source -> source.getSender().hasPermission(ADMIN_PERMISSION))
                         .executes(ctx -> {
                             CommandSender sender = ctx.getSource().getSender();
                             plugin.reloadPluginConfig();
@@ -157,6 +297,87 @@ public final class BattleBoxCommand {
                             return Command.SINGLE_SUCCESS;
                         }))
                 .build();
+    }
+
+    private void showStats(@NotNull CommandSender sender, @NotNull UUID targetUuid, @NotNull String targetName) {
+        statsRepositorySupplier.get().loadOrCreate(targetUuid, targetName).whenComplete((stats, error) -> {
+            Runnable reply = () -> {
+                if (error != null || stats == null) {
+                    SetupMessages.send(sender, "<red>Failed to load stats for <yellow><name></yellow>.</red>",
+                            Placeholder.unparsed("name", targetName));
+                    return;
+                }
+                sendFormattedStats(sender, stats);
+            };
+            dispatchReply(sender, reply);
+        });
+    }
+
+    private void showTop(@NotNull CommandSender sender, @NotNull LeaderboardMetric metric) {
+        statsRepositorySupplier.get().getTopPlayers(metric, 10).whenComplete((entries, error) -> {
+            Runnable reply = () -> {
+                if (error != null || entries == null) {
+                    SetupMessages.send(sender, "<red>Failed to load leaderboard.</red>");
+                    return;
+                }
+                SetupMessages.send(sender, "<gold><bold>Top 10 — " + formatMetricLabel(metric) + "</bold></gold>");
+                if (entries.isEmpty()) {
+                    SetupMessages.sendRaw(sender, "<gray>No recorded stats yet.</gray>");
+                    return;
+                }
+                for (LeaderboardEntry entry : entries) {
+                    SetupMessages.sendRaw(sender,
+                            "<yellow>#" + entry.rank() + "</yellow> <white><player></white> <dark_gray>-</dark_gray> <aqua>"
+                                    + entry.value() + "</aqua>",
+                            Placeholder.unparsed("player", entry.playerName()));
+                }
+            };
+            dispatchReply(sender, reply);
+        });
+    }
+
+    private void dispatchReply(@NotNull CommandSender sender, @NotNull Runnable reply) {
+        if (sender instanceof Player player) {
+            plugin.getFoliaScheduler().runForEntity(player, reply, null);
+        } else {
+            plugin.getFoliaScheduler().runGlobal(reply);
+        }
+    }
+
+    private static void sendFormattedStats(@NotNull CommandSender sender, @NotNull PlayerStats stats) {
+        SetupMessages.send(sender, "<gold><bold>Stats: <player></bold></gold>",
+                Placeholder.unparsed("player", stats.lastKnownName()));
+        SetupMessages.sendRaw(sender, "<gray>Points:</gray> <gold>" + stats.points()
+                + "</gold> <dark_gray>|</dark_gray> <gray>Match Wins:</gray> <green>" + stats.matchWins()
+                + "</green><gray>/</gray><white>" + stats.matchesPlayed() + "</white>");
+        SetupMessages.sendRaw(sender, "<gray>Kills / Deaths:</gray> <green>" + stats.kills()
+                + "</green><gray>/</gray><red>" + stats.deaths()
+                + "</red> <dark_gray>|</dark_gray> <gray>Round W/L/D:</gray> <white>"
+                + stats.roundWins() + "/" + stats.roundLosses() + "/" + stats.roundDraws() + "</white>");
+        String fav = stats.favoriteKit() != null && !stats.favoriteKit().isBlank() ? stats.favoriteKit() : "None";
+        SetupMessages.sendRaw(sender, "<gray>Center Blocks:</gray> <aqua>" + stats.woolPlaced()
+                + "</aqua> <dark_gray>|</dark_gray> <gray>Favorite Kit:</gray> <light_purple><kit></light_purple>",
+                Placeholder.unparsed("kit", fav));
+    }
+
+    private static @NotNull LeaderboardMetric parseMetric(@NotNull String raw) {
+        return switch (raw.trim().toLowerCase(Locale.ROOT)) {
+            case "kills" -> LeaderboardMetric.KILLS;
+            case "wins", "match_wins" -> LeaderboardMetric.MATCH_WINS;
+            case "round_wins", "rounds" -> LeaderboardMetric.ROUND_WINS;
+            case "wool", "wool_placed", "blocks" -> LeaderboardMetric.WOOL_PLACED;
+            default -> LeaderboardMetric.POINTS;
+        };
+    }
+
+    private static @NotNull String formatMetricLabel(@NotNull LeaderboardMetric metric) {
+        return switch (metric) {
+            case POINTS -> "Points";
+            case KILLS -> "Kills";
+            case MATCH_WINS -> "Match Wins";
+            case ROUND_WINS -> "Round Wins";
+            case WOOL_PLACED -> "Center Blocks Placed";
+        };
     }
 
     private int giveCustomItem(@NotNull CommandSender sender, @NotNull String itemId, int amount) {
