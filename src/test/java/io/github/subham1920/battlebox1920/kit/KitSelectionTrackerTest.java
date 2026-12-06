@@ -43,6 +43,8 @@ class KitSelectionTrackerTest {
 
         assertEquals(KitSelectionTracker.SelectionResult.SELECTED,
                 tracker.selectKit(TeamColor.RED, red1, "healer"));
+        assertEquals(KitSelectionTracker.SelectionResult.ALREADY_SELECTED,
+                tracker.selectKit(TeamColor.RED, red1, "healer"));
         assertEquals(KitSelectionTracker.SelectionResult.ALREADY_TAKEN,
                 tracker.selectKit(TeamColor.RED, red2, "healer"));
 

@@ -19,6 +19,7 @@ public final class KitSelectionTracker {
 
     public enum SelectionResult {
         SELECTED,
+        ALREADY_SELECTED,
         ALREADY_TAKEN,
         UNKNOWN_KIT
     }
@@ -55,6 +56,11 @@ public final class KitSelectionTracker {
         }
 
         synchronized (lock) {
+            String previousId = playerSelections.get(player);
+            TeamColor previousTeam = playerTeams.get(player);
+            if (normalized.equals(previousId) && team == previousTeam) {
+                return SelectionResult.ALREADY_SELECTED;
+            }
             Map<String, UUID> teamMap = claimedByTeam.get(team);
             UUID currentOwner = teamMap.get(normalized);
             if (currentOwner != null && !currentOwner.equals(player)) {

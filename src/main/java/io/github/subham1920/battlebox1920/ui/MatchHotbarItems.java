@@ -1,5 +1,6 @@
 package io.github.subham1920.battlebox1920.ui;
 
+import io.github.subham1920.battlebox1920.arena.TeamColor;
 import io.github.subham1920.battlebox1920.setup.SetupMessages;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -36,8 +37,18 @@ public final class MatchHotbarItems {
     }
 
     public void giveWaitingHotbar(@NotNull Player player) {
+        giveWaitingHotbar(player, null);
+    }
+
+    public void giveWaitingHotbar(@NotNull Player player, @Nullable TeamColor chosenTeam) {
         player.getInventory().clear();
+        player.getInventory().setItem(MatchHotbarItemType.CHOOSE_TEAM.slot(), buildChooseTeamItem(chosenTeam));
         player.getInventory().setItem(MatchHotbarItemType.LEAVE_MATCH.slot(), buildLeaveItem());
+        player.updateInventory();
+    }
+
+    public void updateWaitingTeamItem(@NotNull Player player, @Nullable TeamColor chosenTeam) {
+        player.getInventory().setItem(MatchHotbarItemType.CHOOSE_TEAM.slot(), buildChooseTeamItem(chosenTeam));
         player.updateInventory();
     }
 
@@ -53,6 +64,24 @@ public final class MatchHotbarItems {
         player.getInventory().setItem(MatchHotbarItemType.SPECTATE_PLAYER.slot(), buildSpectateItem());
         player.getInventory().setItem(MatchHotbarItemType.LEAVE_MATCH.slot(), buildLeaveItem());
         player.updateInventory();
+    }
+
+    private @NotNull ItemStack buildChooseTeamItem(@Nullable TeamColor chosenTeam) {
+        if (chosenTeam == null) {
+            return create(
+                    MatchHotbarItemType.CHOOSE_TEAM,
+                    Material.WHITE_WOOL,
+                    "<white><bold>Choose Team</bold></white> <gray>(Random)</gray>",
+                    List.of("<gray>Click to pick a team before</gray>", "<gray>the match begins.</gray>")
+            );
+        }
+        String mmColor = UiPlaceholderResolver.miniMessageTeamColor(chosenTeam);
+        return create(
+                MatchHotbarItemType.CHOOSE_TEAM,
+                chosenTeam.woolMaterial(),
+                "<" + mmColor + "><bold>Team: " + chosenTeam.displayName() + "</bold></" + mmColor + ">",
+                List.of("<gray>Click to switch teams or</gray>", "<gray>select random assignment.</gray>")
+        );
     }
 
     private @NotNull ItemStack buildSelectKitItem() {

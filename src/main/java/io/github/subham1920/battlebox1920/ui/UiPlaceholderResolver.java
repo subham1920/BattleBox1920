@@ -32,6 +32,8 @@ public final class UiPlaceholderResolver {
             int deaths,
             int players,
             int maxPlayers,
+            int teammatesAlive,
+            int opponentsAlive,
             @NotNull String centerProgress,
             @NotNull String leaderTeam,
             @NotNull String player
@@ -79,6 +81,8 @@ public final class UiPlaceholderResolver {
                 .replace("{deaths}", String.valueOf(ctx.deaths()))
                 .replace("{players}", String.valueOf(ctx.players()))
                 .replace("{max_players}", String.valueOf(ctx.maxPlayers()))
+                .replace("{teammates_alive}", String.valueOf(ctx.teammatesAlive()))
+                .replace("{opponents_alive}", String.valueOf(ctx.opponentsAlive()))
                 .replace("{center_progress}", escapeMiniMessage(ctx.centerProgress()))
                 .replace("{leader_team}", escapeMiniMessage(ctx.leaderTeam()))
                 .replace("{player}", escapeMiniMessage(ctx.player()));

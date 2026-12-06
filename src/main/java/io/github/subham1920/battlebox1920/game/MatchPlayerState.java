@@ -7,6 +7,7 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -52,16 +53,29 @@ public final class MatchPlayerState {
             );
         }
 
+        public static void prepareForSafeTeleport(@NotNull Player player) {
+            player.setInvulnerable(true);
+            player.setFallDistance(0.0f);
+            player.setFireTicks(0);
+            player.setVelocity(new Vector(0.0, 0.0, 0.0));
+        }
+
         public void restoreTo(@NotNull Player player) {
+            player.setInvulnerable(true);
+            player.setFallDistance(0.0f);
+            player.setFireTicks(0);
+            player.setVelocity(new Vector(0.0, 0.0, 0.0));
+            player.getActivePotionEffects().forEach(effect -> player.removePotionEffect(effect.getType()));
+
             player.getInventory().clear();
             player.getInventory().setStorageContents(cloneItems(storage));
             player.getInventory().setArmorContents(cloneItems(armor));
             player.getInventory().setItemInOffHand(offhand.clone());
-            player.setInvulnerable(false);
-            player.setCollidable(true);
+
             player.setGameMode(gameMode);
             player.setAllowFlight(allowFlight);
             player.setFlying(allowFlight && flying);
+
             AttributeInstance maxAttr = player.getAttribute(Attribute.MAX_HEALTH);
             double maxHealth = maxAttr != null ? maxAttr.getValue() : 20.0;
             player.setHealth(Math.max(1.0, Math.min(health, maxHealth)));
@@ -69,7 +83,13 @@ public final class MatchPlayerState {
             player.setSaturation(saturation);
             player.setExp(exp);
             player.setLevel(level);
+
+            player.setFallDistance(0.0f);
             player.setFireTicks(0);
+            player.setVelocity(new Vector(0.0, 0.0, 0.0));
+            player.setNoDamageTicks(20);
+            player.setCollidable(true);
+            player.setInvulnerable(false);
             player.updateInventory();
         }
 
@@ -86,7 +106,7 @@ public final class MatchPlayerState {
     private final String name;
     private final @Nullable PlayerSnapshot preMatchSnapshot;
 
-    private TeamColor team;
+    private @Nullable TeamColor team;
     private boolean alive = true;
     private boolean disconnected = false;
 
@@ -106,12 +126,12 @@ public final class MatchPlayerState {
     public MatchPlayerState(
             @NotNull UUID uuid,
             @NotNull String name,
-            @NotNull TeamColor team,
+            @Nullable TeamColor team,
             @Nullable PlayerSnapshot preMatchSnapshot
     ) {
         this.uuid = Objects.requireNonNull(uuid, "uuid");
         this.name = Objects.requireNonNull(name, "name");
-        this.team = Objects.requireNonNull(team, "team");
+        this.team = team;
         this.preMatchSnapshot = preMatchSnapshot;
     }
 
@@ -127,12 +147,12 @@ public final class MatchPlayerState {
         return preMatchSnapshot;
     }
 
-    public @NotNull TeamColor team() {
+    public @Nullable TeamColor team() {
         return team;
     }
 
-    public void setTeam(@NotNull TeamColor team) {
-        this.team = Objects.requireNonNull(team, "team");
+    public void setTeam(@Nullable TeamColor team) {
+        this.team = team;
     }
 
     public boolean isAlive() {

@@ -14,7 +14,8 @@ folia-actionbar: "<{team_color}><bold>{team}</bold></{team_color}> <dark_gray>|<
 # Available placeholders:
 #   {arena}, {state}, {round}, {max_rounds}, {time}, {team}, {team_short},
 #   {team_color}, {points}, {team_points}, {kills}, {deaths}, {players},
-#   {max_players}, {center_progress}, {leader_team}, {player}
+#   {max_players}, {teammates_alive}, {opponents_alive}, {center_progress},
+#   {leader_team}, {player}
 phases:
   waiting:
     - "<gray>Arena:</gray> <white>{arena}</white>"
@@ -47,6 +48,7 @@ phases:
     - "<gray>Team Score:</gray> <gold>{team_points}</gold>"
     - "<gray>Your Points:</gray> <yellow>{points}</yellow>"
     - "<gray>Kills / Deaths:</gray> <green>{kills}</green><gray>/</gray><red>{deaths}</red>"
+    - "<gray>Alive:</gray> <green>{teammates_alive}</green> <dark_gray>vs</dark_gray> <red>{opponents_alive}</red>"
     - ""
     - "<gray>Center 3x3:</gray> <aqua>{center_progress}</aqua> <dark_gray>|</dark_gray> <gray>Lead:</gray> <white>{leader_team}</white>"
     - "<dark_gray>play.battlebox1920</dark_gray>"
@@ -60,6 +62,7 @@ phases:
     - "<gray>Team Score:</gray> <gold>{team_points}</gold>"
     - "<gray>Your Points:</gray> <yellow>{points}</yellow>"
     - "<gray>Kills / Deaths:</gray> <green>{kills}</green><gray>/</gray><red>{deaths}</red>"
+    - "<gray>Alive:</gray> <green>{teammates_alive}</green> <dark_gray>vs</dark_gray> <red>{opponents_alive}</red>"
     - ""
     - "<dark_gray>play.battlebox1920</dark_gray>"
 
@@ -72,5 +75,6 @@ phases:
     - "<gray>Team Score:</gray> <gold>{team_points}</gold>"
     - "<gray>Your Points:</gray> <yellow>{points}</yellow>"
     - "<gray>Kills / Deaths:</gray> <green>{kills}</green><gray>/</gray><red>{deaths}</red>"
+    - "<gray>Alive:</gray> <green>{teammates_alive}</green> <dark_gray>vs</dark_gray> <red>{opponents_alive}</red>"
     - ""
     - "<dark_gray>play.battlebox1920</dark_gray>"

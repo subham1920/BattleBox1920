@@ -77,6 +77,7 @@ public record ScoreboardConfig(
                 "<gray>Team Score:</gray> <gold>{team_points}</gold>",
                 "<gray>Your Points:</gray> <yellow>{points}</yellow>",
                 "<gray>Kills / Deaths:</gray> <green>{kills}</green><gray>/</gray><red>{deaths}</red>",
+                "<gray>Alive:</gray> <green>{teammates_alive}</green> <dark_gray>vs</dark_gray> <red>{opponents_alive}</red>",
                 "",
                 "<gray>Center 3x3:</gray> <aqua>{center_progress}</aqua>"
         );

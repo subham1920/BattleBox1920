@@ -121,6 +121,10 @@ public final class MatchManager implements CombatContext {
         return true;
     }
 
+    public boolean isInMatch(@NotNull UUID playerId) {
+        return matchByPlayer.containsKey(Objects.requireNonNull(playerId, "playerId"));
+    }
+
     public @NotNull Optional<BattleBoxMatch> matchForPlayer(@NotNull UUID playerId) {
         return Optional.ofNullable(matchByPlayer.get(playerId));
     }
@@ -243,6 +247,7 @@ public final class MatchManager implements CombatContext {
                     if (!player.isOnline()) {
                         return;
                     }
+                    MatchPlayerState.PlayerSnapshot.prepareForSafeTeleport(player);
                     player.teleportAsync(pending.location()).thenRun(() -> scheduler.runForEntity(player, () -> {
                         if (player.isOnline()) {
                             pending.restoreTo(player);

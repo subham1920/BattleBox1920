@@ -9,6 +9,7 @@ import java.util.Locale;
  * PDC-tagged phase hotbar items given to players inside Battle Box matches.
  */
 public enum MatchHotbarItemType {
+    CHOOSE_TEAM("choose_team", 0),
     SELECT_KIT("select_kit", 0),
     SPECTATE_PLAYER("spectate_player", 0),
     LEAVE_MATCH("leave_match", 8);

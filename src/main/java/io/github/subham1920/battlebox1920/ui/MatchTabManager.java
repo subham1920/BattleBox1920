@@ -31,11 +31,12 @@ import java.util.function.Supplier;
  */
 public final class MatchTabManager {
 
+    private static final String LOBBY_TEAM_NAME = "00_lobby";
     private static final String SPEC_TEAM_NAME = "99_spec";
 
     public record ParticipantTabEntry(
             @NotNull String playerName,
-            @NotNull TeamColor team,
+            @Nullable TeamColor team,
             boolean spectating
     ) {
     }
@@ -160,6 +161,14 @@ public final class MatchTabManager {
             }
         }
 
+        Team lobbyTeam = scoreboard.getTeam(LOBBY_TEAM_NAME);
+        if (lobbyTeam == null) {
+            lobbyTeam = scoreboard.registerNewTeam(LOBBY_TEAM_NAME);
+        }
+        lobbyTeam.color(NamedTextColor.GRAY);
+        lobbyTeam.setOption(Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.ALWAYS);
+        lobbyTeam.prefix(withPrefixes ? SetupMessages.parse("<gray>[LOBBY]</gray> ") : Component.empty());
+
         Team specTeam = scoreboard.getTeam(SPEC_TEAM_NAME);
         if (specTeam == null) {
             specTeam = scoreboard.registerNewTeam(SPEC_TEAM_NAME);
@@ -169,7 +178,9 @@ public final class MatchTabManager {
         specTeam.prefix(withPrefixes ? SetupMessages.parse("<gray>[SPEC]</gray> ") : Component.empty());
 
         for (ParticipantTabEntry entry : participants) {
-            String targetTeamName = entry.spectating() ? SPEC_TEAM_NAME : teamSortName(entry.team());
+            String targetTeamName = entry.spectating()
+                    ? SPEC_TEAM_NAME
+                    : (entry.team() != null ? teamSortName(entry.team()) : LOBBY_TEAM_NAME);
             Team targetTeam = scoreboard.getTeam(targetTeamName);
             if (targetTeam != null && !targetTeam.hasEntry(entry.playerName())) {
                 targetTeam.addEntry(entry.playerName());
@@ -186,6 +197,10 @@ public final class MatchTabManager {
             if (team != null && team.hasEntry(entryName)) {
                 team.removeEntry(entryName);
             }
+        }
+        Team lobbyTeam = scoreboard.getTeam(LOBBY_TEAM_NAME);
+        if (lobbyTeam != null && lobbyTeam.hasEntry(entryName)) {
+            lobbyTeam.removeEntry(entryName);
         }
         Team specTeam = scoreboard.getTeam(SPEC_TEAM_NAME);
         if (specTeam != null && specTeam.hasEntry(entryName)) {

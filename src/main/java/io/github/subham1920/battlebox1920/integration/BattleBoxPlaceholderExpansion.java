@@ -94,7 +94,7 @@ public final class BattleBoxPlaceholderExpansion extends PlaceholderExpansion {
             return new BattleBoxPlaceholderParser.LiveMatchView(
                     match.arena().id(),
                     match.state().name(),
-                    state.team().displayName(),
+                    state.team() != null ? state.team().displayName() : "Random",
                     match.currentRound(),
                     match.totalRounds(),
                     state.matchPoints()

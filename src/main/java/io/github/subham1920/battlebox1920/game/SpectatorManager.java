@@ -9,6 +9,7 @@ import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Collection;
@@ -146,13 +147,17 @@ public final class SpectatorManager {
         Objects.requireNonNull(targetMode, "targetMode");
 
         spectators.remove(player.getUniqueId());
-        player.setInvulnerable(false);
-        player.setCollidable(true);
+        player.setFallDistance(0.0f);
+        player.setFireTicks(0);
+        player.setVelocity(new Vector(0.0, 0.0, 0.0));
         if (targetMode != GameMode.CREATIVE && targetMode != GameMode.SPECTATOR) {
             player.setFlying(false);
             player.setAllowFlight(false);
         }
         player.setGameMode(targetMode);
+        player.setNoDamageTicks(20);
+        player.setCollidable(true);
+        player.setInvulnerable(false);
 
         for (UUID otherId : participantIds) {
             if (otherId.equals(player.getUniqueId())) {

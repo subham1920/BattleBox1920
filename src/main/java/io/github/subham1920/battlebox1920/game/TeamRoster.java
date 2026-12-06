@@ -9,19 +9,29 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
- * Balanced team roster assignments and per-team player tracking for a Battle Box match.
+ * Balanced team roster assignments, lobby team pre-selection, and per-team player tracking for a Battle Box match.
  */
 public final class TeamRoster {
 
+    public enum LobbyTeamResult {
+        JOINED,
+        ALREADY_ON_TEAM,
+        TEAM_FULL,
+        INVALID_TEAM
+    }
+
     private final EnumMap<TeamColor, List<UUID>> teams = new EnumMap<>(TeamColor.class);
     private final Map<UUID, TeamColor> playerTeams = new LinkedHashMap<>();
+    private final Set<UUID> unassignedPlayers = new LinkedHashSet<>();
 
     public TeamRoster() {
         for (TeamColor color : TeamColor.values()) {
@@ -58,8 +68,78 @@ public final class TeamRoster {
         return Collections.unmodifiableMap(assignments);
     }
 
+    public synchronized void addUnassigned(@NotNull UUID player) {
+        Objects.requireNonNull(player, "player");
+        removeFromTeamsOnly(player);
+        unassignedPlayers.add(player);
+    }
+
+    public synchronized boolean leaveLobbyTeam(@NotNull UUID player) {
+        Objects.requireNonNull(player, "player");
+        boolean hadTeam = playerTeams.containsKey(player);
+        removeFromTeamsOnly(player);
+        unassignedPlayers.add(player);
+        return hadTeam;
+    }
+
+    public synchronized @NotNull LobbyTeamResult selectLobbyTeam(
+            @NotNull UUID player,
+            @NotNull TeamColor team,
+            @NotNull GameModeType gameMode,
+            int maxTeamSize
+    ) {
+        Objects.requireNonNull(player, "player");
+        Objects.requireNonNull(team, "team");
+        Objects.requireNonNull(gameMode, "gameMode");
+
+        List<TeamColor> allowed = TeamColor.requiredTeams(gameMode);
+        if (!allowed.contains(team)) {
+            return LobbyTeamResult.INVALID_TEAM;
+        }
+        if (team.equals(playerTeams.get(player))) {
+            return LobbyTeamResult.ALREADY_ON_TEAM;
+        }
+        int cap = Math.max(1, maxTeamSize);
+        if (teams.get(team).size() >= cap) {
+            return LobbyTeamResult.TEAM_FULL;
+        }
+        unassignedPlayers.remove(player);
+        put(player, team);
+        return LobbyTeamResult.JOINED;
+    }
+
+    /**
+     * Preserves all valid pre-selected lobby team assignments and distributes unassigned
+     * players into the smallest available teams for balance.
+     */
+    public synchronized void assignFinalTeams(@NotNull GameModeType gameMode, int maxTeamSize) {
+        Objects.requireNonNull(gameMode, "gameMode");
+        int cap = Math.max(1, maxTeamSize);
+        List<TeamColor> allowed = TeamColor.requiredTeams(gameMode);
+        Set<TeamColor> allowedSet = new LinkedHashSet<>(allowed);
+
+        List<UUID> toAssign = new ArrayList<>();
+        for (Map.Entry<UUID, TeamColor> entry : List.copyOf(playerTeams.entrySet())) {
+            TeamColor chosen = entry.getValue();
+            if (!allowedSet.contains(chosen) || teams.get(chosen).indexOf(entry.getKey()) >= cap) {
+                removeFromTeamsOnly(entry.getKey());
+                toAssign.add(entry.getKey());
+            }
+        }
+        toAssign.addAll(unassignedPlayers);
+        unassignedPlayers.clear();
+
+        for (UUID player : toAssign) {
+            TeamColor target = findSmallestAllowedTeam(allowed, cap);
+            if (target != null) {
+                put(player, target);
+            }
+        }
+    }
+
     public synchronized void rebalance(@NotNull GameModeType gameMode, int maxTeamSize) {
-        List<UUID> currentPlayers = List.copyOf(playerTeams.keySet());
+        List<UUID> currentPlayers = new ArrayList<>(playerTeams.keySet());
+        currentPlayers.addAll(unassignedPlayers);
         Map<UUID, TeamColor> next = assignBalanced(currentPlayers, gameMode, maxTeamSize);
         clear();
         for (Map.Entry<UUID, TeamColor> entry : next.entrySet()) {
@@ -95,6 +175,7 @@ public final class TeamRoster {
     public synchronized void put(@NotNull UUID player, @NotNull TeamColor team) {
         Objects.requireNonNull(player, "player");
         Objects.requireNonNull(team, "team");
+        unassignedPlayers.remove(player);
         TeamColor previous = playerTeams.put(player, team);
         if (previous != null) {
             teams.get(previous).remove(player);
@@ -103,17 +184,50 @@ public final class TeamRoster {
     }
 
     public synchronized void remove(@NotNull UUID player) {
+        unassignedPlayers.remove(player);
+        removeFromTeamsOnly(player);
+    }
+
+    public synchronized void clear() {
+        playerTeams.clear();
+        unassignedPlayers.clear();
+        for (TeamColor color : TeamColor.values()) {
+            teams.get(color).clear();
+        }
+    }
+
+    private void removeFromTeamsOnly(@NotNull UUID player) {
         TeamColor previous = playerTeams.remove(player);
         if (previous != null) {
             teams.get(previous).remove(player);
         }
     }
 
-    public synchronized void clear() {
-        playerTeams.clear();
-        for (TeamColor color : TeamColor.values()) {
-            teams.get(color).clear();
+    private @org.jetbrains.annotations.Nullable TeamColor findSmallestAllowedTeam(
+            @NotNull List<TeamColor> allowed,
+            int cap
+    ) {
+        TeamColor best = null;
+        int bestSize = Integer.MAX_VALUE;
+        for (TeamColor candidate : allowed) {
+            int size = teams.get(candidate).size();
+            if (size < cap && size < bestSize) {
+                bestSize = size;
+                best = candidate;
+            }
         }
+        if (best != null) {
+            return best;
+        }
+        // Overflow fallback if total players exceeded cap * teams
+        for (TeamColor candidate : allowed) {
+            int size = teams.get(candidate).size();
+            if (size < bestSize) {
+                bestSize = size;
+                best = candidate;
+            }
+        }
+        return best;
     }
 
     public synchronized @NotNull Optional<TeamColor> teamOf(@NotNull UUID player) {

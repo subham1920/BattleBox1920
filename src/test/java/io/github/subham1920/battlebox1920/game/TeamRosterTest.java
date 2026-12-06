@@ -48,4 +48,38 @@ class TeamRosterTest {
         }
         assertTrue(max - min <= 1, "Team sizes must differ by at most 1");
     }
+
+    @Test
+    void preservesLobbyPreSelectionsAndBalancesUnassignedPlayers() {
+        TeamRoster roster = new TeamRoster();
+        UUID p1 = UUID.randomUUID();
+        UUID p2 = UUID.randomUUID();
+        UUID p3 = UUID.randomUUID();
+        UUID p4 = UUID.randomUUID();
+
+        roster.addUnassigned(p1);
+        roster.addUnassigned(p2);
+        roster.addUnassigned(p3);
+        roster.addUnassigned(p4);
+
+        assertEquals(TeamRoster.LobbyTeamResult.JOINED,
+                roster.selectLobbyTeam(p1, TeamColor.RED, GameModeType.STANDALONE_4V4, 2));
+        assertEquals(TeamRoster.LobbyTeamResult.ALREADY_ON_TEAM,
+                roster.selectLobbyTeam(p1, TeamColor.RED, GameModeType.STANDALONE_4V4, 2));
+        assertEquals(TeamRoster.LobbyTeamResult.JOINED,
+                roster.selectLobbyTeam(p2, TeamColor.RED, GameModeType.STANDALONE_4V4, 2));
+        assertEquals(TeamRoster.LobbyTeamResult.TEAM_FULL,
+                roster.selectLobbyTeam(p3, TeamColor.RED, GameModeType.STANDALONE_4V4, 2));
+        assertEquals(TeamRoster.LobbyTeamResult.INVALID_TEAM,
+                roster.selectLobbyTeam(p3, TeamColor.LIME, GameModeType.STANDALONE_4V4, 2));
+
+        // p3 and p4 stayed unassigned -> assignFinalTeams keeps p1 & p2 on RED and puts p3 & p4 on BLUE
+        roster.assignFinalTeams(GameModeType.STANDALONE_4V4, 2);
+        assertEquals(TeamColor.RED, roster.teamOf(p1).orElseThrow());
+        assertEquals(TeamColor.RED, roster.teamOf(p2).orElseThrow());
+        assertEquals(TeamColor.BLUE, roster.teamOf(p3).orElseThrow());
+        assertEquals(TeamColor.BLUE, roster.teamOf(p4).orElseThrow());
+        assertEquals(2, roster.teamSize(TeamColor.RED));
+        assertEquals(2, roster.teamSize(TeamColor.BLUE));
+    }
 }

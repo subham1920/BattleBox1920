@@ -111,9 +111,24 @@ public final class MatchHudManager {
             }
 
             TeamColor team = playerState.team();
-            int teamPoints = teamScores.getOrDefault(team, 0);
-            int ownedCenter = centerCounts.getOrDefault(team, 0);
+            int teamPoints = team != null ? teamScores.getOrDefault(team, 0) : 0;
+            int ownedCenter = team != null ? centerCounts.getOrDefault(team, 0) : 0;
             boolean spectating = spectatorIds.contains(playerState.uuid());
+
+            int teammatesAlive = 0;
+            int opponentsAlive = 0;
+            if (team != null) {
+                for (MatchPlayerState s : states) {
+                    if (s.isDisconnected() || !s.isAlive() || s.team() == null) {
+                        continue;
+                    }
+                    if (s.team() == team) {
+                        teammatesAlive++;
+                    } else {
+                        opponentsAlive++;
+                    }
+                }
+            }
 
             UiPlaceholderResolver.Context context = new UiPlaceholderResolver.Context(
                     arenaDisplayName,
@@ -121,7 +136,7 @@ public final class MatchHudManager {
                     currentRound,
                     totalRounds,
                     formattedTime,
-                    team.displayName(),
+                    team != null ? team.displayName() : "Random",
                     UiPlaceholderResolver.teamShortCode(team),
                     UiPlaceholderResolver.miniMessageTeamColor(team),
                     playerState.matchPoints(),
@@ -130,6 +145,8 @@ public final class MatchHudManager {
                     playerState.matchDeaths(),
                     totalOnline,
                     maxPlayers,
+                    teammatesAlive,
+                    opponentsAlive,
                     ownedCenter + "/" + centerTotal,
                     leaderName,
                     player.getName()

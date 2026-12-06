@@ -26,17 +26,19 @@ class UiPlaceholderResolverTest {
                 1,
                 8,
                 8,
+                3,
+                4,
                 "7/9",
                 TeamColor.BLUE.displayName(),
                 "Alex"
         );
 
         String sidebarLine = UiPlaceholderResolver.apply(
-                "<gray>Arena:</gray> {arena} | <{team_color}>{team}</{team_color}> | {points}/{team_points} | {center_progress} | {leader_team} | {round}/{max_rounds} {time} ({players}/{max_players}) K:{kills} D:{deaths}",
+                "<gray>Arena:</gray> {arena} | <{team_color}>{team}</{team_color}> | {points}/{team_points} | {teammates_alive}v{opponents_alive} | {center_progress} | {leader_team} | {round}/{max_rounds} {time} ({players}/{max_players}) K:{kills} D:{deaths}",
                 ctx
         );
         assertEquals(
-                "<gray>Arena:</gray> Canal | <blue>Blue</blue> | 175/320 | 7/9 | Blue | 2/3 1:05 (8/8) K:3 D:1",
+                "<gray>Arena:</gray> Canal | <blue>Blue</blue> | 175/320 | 3v4 | 7/9 | Blue | 2/3 1:05 (8/8) K:3 D:1",
                 sidebarLine
         );
 
@@ -58,6 +60,8 @@ class UiPlaceholderResolverTest {
                 "",
                 UiPlaceholderResolver.teamShortCode(null),
                 "",
+                0,
+                0,
                 0,
                 0,
                 0,

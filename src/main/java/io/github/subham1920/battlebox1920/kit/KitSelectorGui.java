@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Per-team Chest GUI for selecting Battle Box kits with real-time exclusivity indicators.
@@ -36,6 +37,8 @@ public final class KitSelectorGui implements InventoryHolder {
 
     private static final int SIZE = 27;
     private static final int[] KIT_SLOTS = {10, 11, 12, 13, 14, 15, 16};
+    private static final long CLICK_COOLDOWN_MS = 500L;
+    private static final ConcurrentHashMap<UUID, Long> LAST_CLICK_MS = new ConcurrentHashMap<>();
 
     private final Inventory inventory;
     private final Player viewer;
@@ -105,6 +108,17 @@ public final class KitSelectorGui implements InventoryHolder {
         if (kitId == null) {
             return;
         }
+        long now = System.currentTimeMillis();
+        Long last = LAST_CLICK_MS.get(player.getUniqueId());
+        if (last != null && (now - last) < CLICK_COOLDOWN_MS) {
+            return;
+        }
+        LAST_CLICK_MS.put(player.getUniqueId(), now);
+
+        if (kitId.equalsIgnoreCase(tracker.getSelectedKitId(player.getUniqueId()).orElse(null))) {
+            return;
+        }
+
         BattleBoxKitSelectEvent selectEvent = new BattleBoxKitSelectEvent(player, arena, team, kitId);
         Bukkit.getPluginManager().callEvent(selectEvent);
         if (selectEvent.isCancelled()) {
@@ -115,9 +129,12 @@ public final class KitSelectorGui implements InventoryHolder {
             case SELECTED -> {
                 player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.9f, 1.3f);
                 kitManager.findKit(kitId).ifPresent(kit ->
-                        SetupMessages.send(player, "<green>Selected kit </green>" + kit.displayName() + "<green>!</green>")
+                        SetupMessages.send(player, "<green>Kit switched to </green>" + kit.displayName() + "<green>.</green>")
                 );
                 refreshAllViewersForTeam(team);
+            }
+            case ALREADY_SELECTED -> {
+                // Silent no-op
             }
             case ALREADY_TAKEN -> {
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.9f, 0.8f);

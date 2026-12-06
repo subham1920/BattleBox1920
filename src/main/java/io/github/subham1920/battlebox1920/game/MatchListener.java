@@ -12,6 +12,7 @@ import io.github.subham1920.battlebox1920.ui.ArenaSelectorGui;
 import io.github.subham1920.battlebox1920.ui.MatchHotbarItemType;
 import io.github.subham1920.battlebox1920.ui.MatchHotbarItems;
 import io.github.subham1920.battlebox1920.ui.SpectatorTeleporterGui;
+import io.github.subham1920.battlebox1920.ui.TeamSelectorGui;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
@@ -33,6 +34,7 @@ import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerAdvancementDoneEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractAtEntityEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
@@ -321,6 +323,13 @@ public final class MatchListener implements Listener {
         }
     }
 
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onPlayerAdvancement(@NotNull PlayerAdvancementDoneEvent event) {
+        if (matchManager.isInMatch(event.getPlayer().getUniqueId())) {
+            event.message(null);
+        }
+    }
+
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onInventoryClick(@NotNull InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) {
@@ -336,6 +345,13 @@ public final class MatchListener implements Listener {
             return;
         }
         if (holder instanceof ArenaSelectorGui gui) {
+            event.setCancelled(true);
+            if (event.getClickedInventory() != null && event.getClickedInventory().equals(top)) {
+                gui.handleClick(event, player);
+            }
+            return;
+        }
+        if (holder instanceof TeamSelectorGui gui) {
             event.setCancelled(true);
             if (event.getClickedInventory() != null && event.getClickedInventory().equals(top)) {
                 gui.handleClick(event, player);
@@ -370,7 +386,9 @@ public final class MatchListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onInventoryDrag(@NotNull InventoryDragEvent event) {
         InventoryHolder holder = event.getView().getTopInventory().getHolder();
-        if (holder instanceof SpectatorTeleporterGui || holder instanceof ArenaSelectorGui) {
+        if (holder instanceof SpectatorTeleporterGui
+                || holder instanceof ArenaSelectorGui
+                || holder instanceof TeamSelectorGui) {
             event.setCancelled(true);
             return;
         }
@@ -393,6 +411,7 @@ public final class MatchListener implements Listener {
             @NotNull MatchHotbarItemType type
     ) {
         switch (type) {
+            case CHOOSE_TEAM -> TeamSelectorGui.open(player, match);
             case SELECT_KIT -> match.openKitSelector(player);
             case SPECTATE_PLAYER -> SpectatorTeleporterGui.open(player, match, scheduler);
             case LEAVE_MATCH -> matchManager.leaveMatch(player);
