@@ -317,7 +317,7 @@ public final class BattleBoxCommand {
                                 .executes(ctx -> stopArenaMatch(ctx.getSource().getSender(), StringArgumentType.getString(ctx, "arenaId")))))
                 .then(Commands.literal("import")
                         .requires(source -> source.getSender().hasPermission(ADMIN_PERMISSION))
-                        .then(Commands.argument("worldFolder", StringArgumentType.word())
+                        .then(Commands.argument("worldFolder", StringArgumentType.string())
                                 .suggests(this::suggestImportableWorlds)
                                 .executes(ctx -> importWorldCommand(
                                         ctx.getSource().getSender(),

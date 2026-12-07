@@ -113,31 +113,65 @@ public final class WorldImportGui implements SetupMenuHolder {
                     Material.BARRIER,
                     "<yellow><bold>No Importable Worlds Found</bold></yellow>",
                     List.of(
-                            "<gray>Place a world folder containing</gray>",
-                            "<white>level.dat</white> <gray>into your server root</gray>",
-                            "<gray>or</gray> <aqua>plugins/BattleBox1920/worlds/</aqua>"
+                            "<gray>Place a Java world folder or <aqua>.zip</aqua> archive</gray>",
+                            "<gray>into your server root or</gray>",
+                            "<aqua>plugins/BattleBox1920/worlds/</aqua>"
                     )
             ));
         } else {
             int limit = Math.min(worlds.size(), 45);
             for (int i = 0; i < limit; i++) {
                 WorldImportManager.ImportableWorld world = worlds.get(i);
-                Material icon = world.loaded() ? Material.LIME_CONCRETE : Material.GRASS_BLOCK;
-                String statusText = world.loaded()
-                        ? "<green>Loaded</green>"
-                        : "<yellow>Unloaded (Will load with Void Generator)</yellow>";
-
+                Material icon;
+                String titleColor;
+                String statusText;
                 List<Component> lore = new ArrayList<>();
                 lore.add(SetupMessages.guiText("<gray>Source:</gray> <white><src></white>",
                         Placeholder.unparsed("src", world.source().label())));
-                lore.add(SetupMessages.guiText("<gray>Status:</gray> " + statusText));
+
+                switch (world.importSource()) {
+                    case LOADED_WORLD -> {
+                        icon = Material.LIME_CONCRETE;
+                        titleColor = "<green>";
+                        statusText = "<green>Loaded World</green>";
+                    }
+                    case ZIP -> {
+                        icon = Material.CHEST;
+                        titleColor = "<aqua>";
+                        statusText = "<aqua>.zip Archive (Auto-extracts async + Void Generator)</aqua>";
+                    }
+                    case MCWORLD -> {
+                        icon = Material.RED_CONCRETE;
+                        titleColor = "<red>";
+                        statusText = "<red>Bedrock .mcworld (Requires Chunker conversion)</red>";
+                    }
+                    default -> {
+                        icon = world.loaded() ? Material.LIME_CONCRETE : Material.GRASS_BLOCK;
+                        titleColor = "<aqua>";
+                        statusText = world.loaded()
+                                ? "<green>Loaded</green>"
+                                : "<yellow>World Folder (Will load with Void Generator)</yellow>";
+                    }
+                }
+
+                lore.add(SetupMessages.guiText("<gray>Type:</gray> " + statusText));
                 lore.add(Component.empty());
-                lore.add(SetupMessages.guiText("<yellow>Click to import as whole-world arena</yellow>"));
-                lore.add(SetupMessages.guiText("<gray>and enter setup mode!</gray>"));
+                if (world.importSource() == WorldImportManager.WorldImportSource.MCWORLD) {
+                    lore.add(SetupMessages.guiText("<red>Bedrock worlds cannot load directly.</red>"));
+                    lore.add(SetupMessages.guiText("<yellow>Click for the <aqua>chunker.app</aqua> converter link!</yellow>"));
+                } else if (world.importSource() == WorldImportManager.WorldImportSource.ZIP) {
+                    String previewId = WorldImportManager.sanitizeArenaId(world.name());
+                    lore.add(SetupMessages.guiText("<gray>Default Arena ID:</gray> <white><id></white>",
+                            Placeholder.unparsed("id", previewId)));
+                    lore.add(SetupMessages.guiText("<yellow>Click to extract asynchronously &amp; enter setup!</yellow>"));
+                } else {
+                    lore.add(SetupMessages.guiText("<yellow>Click to import as whole-world arena</yellow>"));
+                    lore.add(SetupMessages.guiText("<gray>and enter setup mode!</gray>"));
+                }
 
                 ItemStack stack = new ItemStack(icon);
                 ItemMeta meta = stack.getItemMeta();
-                meta.displayName(SetupMessages.guiText("<aqua><bold><world></bold></aqua>",
+                meta.displayName(SetupMessages.guiText(titleColor + "<bold><world></bold>",
                         Placeholder.unparsed("world", world.name())));
                 meta.lore(lore);
                 stack.setItemMeta(meta);

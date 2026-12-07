@@ -22,7 +22,7 @@ An open-source, **Folia-safe** Paper/Purpur Minecraft minigame plugin recreating
 1. Drop `BattleBox1920-<version>.jar` into `plugins/` and start your server (SQLite + `kits.yml` + `config.yml` initialize automatically, along with `plugins/BattleBox1920/worlds/` for importing pre-built maps).
 2. Run `/bb setup` to open the **Arenas Dashboard** Chest GUI:
    - Click **Create New Arena** to build inside the current world using the **Paper 26.1 Native Dialog** form (ID, display name, mode, center material, timers), **or**
-   - Drop a built world folder into `plugins/BattleBox1920/worlds/<world>` (or place it in the server root) and run `/bb import <worldFolder> [arenaId]` — or click **Import World** in `/bb setup` — to copy/load it with a void generator (`VoidChunkGenerator`) as a **Whole-World Arena** where manual Pos1/Pos2 bounds are optional.
+   - Drop a built world folder or Java Edition `.zip` archive into `plugins/BattleBox1920/worlds/<world>` (or place it in the server root) and run `/bb import <worldFolder|archive.zip> [arenaId]` — or click **Import World** in `/bb setup` — to extract asynchronously, copy/load it with a void generator (`VoidChunkGenerator`) as a **Whole-World Arena** where manual Pos1/Pos2 bounds are optional. *(Bedrock `.mcworld` archives are automatically detected with a clickable link to convert via [Chunker](https://chunker.app) into a Java `26.1+` `.zip` first.)*
 3. Use the PDC hotbar tools and live particle previews to set:
    - **Slot 0:** Arena Bounds (`Left=Pos1`, `Right=Pos2`) *(optional for whole-world imported arenas)*
    - **Slot 1:** 3×3 Capture Center (`Right-Click` center block, or `Shift+Right-Click` for manual corners)
@@ -56,7 +56,7 @@ Eliminated players enter **Adventure-Flight Spectator** mode (`GameMode.ADVENTUR
 | `/bb stats [player]` | View lifetime Battle Box statistics | Everyone |
 | `/bb top [points\|kills\|wins\|round_wins\|wool]` | View top-10 cached leaderboard | Everyone |
 | `/bb setup [arenaId\|save\|exit]` | Open Setup Dashboard or edit an idle arena | `battlebox1920.admin` |
-| `/bb import <worldFolder> [arenaId]` | Import a map world as a whole-world arena and enter setup | `battlebox1920.admin` |
+| `/bb import <worldFolder\|archive.zip> [arenaId]` | Import a map folder or `.zip` archive as a whole-world arena and enter setup | `battlebox1920.admin` |
 | `/bb edit <arenaId>` | Shortcut to enter setup mode for an idle arena | `battlebox1920.admin` |
 | `/bb enable <arenaId>` | Validate and enable an arena for play | `battlebox1920.admin` |
 | `/bb disable <arenaId>` | Disable an arena and safely stop any active match | `battlebox1920.admin` |

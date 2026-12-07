@@ -19,6 +19,8 @@ import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import java.util.zip.GZIPOutputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -45,6 +47,8 @@ class WorldImportManagerTest {
         assertTrue(WorldImportManager.isValidWorldName("Arena-Map-01"));
 
         assertEquals("bb-canal_01", WorldImportManager.sanitizeArenaId("bb-canal 01!"));
+        assertEquals("canal_map", WorldImportManager.sanitizeArenaId("Canal_Map.zip"));
+        assertEquals("bedrock_map", WorldImportManager.sanitizeArenaId("Bedrock_Map.mcworld"));
         assertEquals("", WorldImportManager.sanitizeArenaId("///"));
     }
 
@@ -186,6 +190,131 @@ class WorldImportManagerTest {
         assertFalse(result.success());
         assertTrue(result.message().contains("GZIP"));
         assertTrue(logs.stream().anyMatch(r -> r.getLevel() == Level.SEVERE && r.getThrown() != null));
+    }
+
+    @Test
+    void extractsRootZipCleanlySkippingLocksAndMacMetadata() throws IOException {
+        Path pluginWorldsDir = tempDir.resolve("plugin_worlds");
+        Path serverWorldsDir = tempDir.resolve("server_worlds");
+        Files.createDirectories(pluginWorldsDir);
+        Files.createDirectories(serverWorldsDir);
+
+        Path zipPath = pluginWorldsDir.resolve("root_map.zip");
+        byte[] validLevelDat = createGzipLevelDatBytes();
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(zipPath))) {
+            putBytes(zos, "level.dat", validLevelDat);
+            putBytes(zos, "region/r.0.0.mca", "mca-bytes".getBytes());
+            putBytes(zos, "uid.dat", "stale-uid".getBytes());
+            putBytes(zos, "session.lock", "stale-lock".getBytes());
+            putBytes(zos, "__MACOSX/._level.dat", "mac-junk".getBytes());
+            putBytes(zos, ".DS_Store", "ds".getBytes());
+        }
+
+        Path dest = serverWorldsDir.resolve("root_map");
+        WorldImportManager.extractZipArchive(zipPath, dest);
+
+        assertTrue(WorldImportManager.isValidWorldDirectory(dest));
+        assertTrue(Files.exists(dest.resolve("region").resolve("r.0.0.mca")));
+        assertFalse(Files.exists(dest.resolve("uid.dat")));
+        assertFalse(Files.exists(dest.resolve("session.lock")));
+        assertFalse(Files.exists(dest.resolve("__MACOSX")));
+        assertFalse(Files.exists(dest.resolve(".DS_Store")));
+    }
+
+    @Test
+    void extractsNestedWrapperFolderZipCleanly() throws IOException {
+        Path pluginWorldsDir = tempDir.resolve("plugin_worlds");
+        Path serverWorldsDir = tempDir.resolve("server_worlds");
+        Files.createDirectories(pluginWorldsDir);
+        Files.createDirectories(serverWorldsDir);
+
+        Path zipPath = pluginWorldsDir.resolve("Canal_Map.zip");
+        byte[] validLevelDat = createGzipLevelDatBytes();
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(zipPath))) {
+            putBytes(zos, "__MACOSX/._MyMap", "mac".getBytes());
+            putBytes(zos, "MyMap/level.dat", validLevelDat);
+            putBytes(zos, "MyMap/region/r.0.0.mca", "region".getBytes());
+            putBytes(zos, "MyMap/uid.dat", "uid".getBytes());
+            putBytes(zos, "MyMap/session.lock", "lock".getBytes());
+        }
+
+        Path dest = serverWorldsDir.resolve("Canal_Map");
+        WorldImportManager.extractZipArchive(zipPath, dest);
+
+        assertTrue(WorldImportManager.isValidWorldDirectory(dest));
+        assertTrue(Files.exists(dest.resolve("region").resolve("r.0.0.mca")));
+        assertFalse(Files.exists(dest.resolve("MyMap")));
+        assertFalse(Files.exists(dest.resolve("uid.dat")));
+        assertFalse(Files.exists(dest.resolve("session.lock")));
+    }
+
+    @Test
+    void rejectsZipSlipArchiveAndLeavesNoOutsideFiles() throws IOException {
+        Path pluginWorldsDir = tempDir.resolve("plugin_worlds");
+        Path serverWorldsDir = tempDir.resolve("server_worlds");
+        Files.createDirectories(pluginWorldsDir);
+        Files.createDirectories(serverWorldsDir);
+
+        Path evilZip = pluginWorldsDir.resolve("evil.zip");
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(evilZip))) {
+            putBytes(zos, "level.dat", createGzipLevelDatBytes());
+            putBytes(zos, "../../evil.txt", "pwned".getBytes());
+        }
+
+        Path dest = serverWorldsDir.resolve("evil");
+        assertThrows(IOException.class, () -> WorldImportManager.extractZipArchive(evilZip, dest));
+        assertFalse(Files.exists(tempDir.resolve("evil.txt")));
+        assertFalse(Files.exists(dest));
+    }
+
+    @Test
+    void detectsMcworldAndReturnsBedrockChunkerConversionError() throws IOException {
+        Path arenasDir = tempDir.resolve("arenas");
+        Path serverWorldsDir = tempDir.resolve("server_worlds");
+        Path pluginWorldsDir = tempDir.resolve("plugin_worlds");
+        Files.createDirectories(arenasDir);
+        Files.createDirectories(serverWorldsDir);
+        Files.createDirectories(pluginWorldsDir);
+
+        Files.writeString(pluginWorldsDir.resolve("bedrock_box.mcworld"), "fake-mcworld");
+        Files.writeString(pluginWorldsDir.resolve("Canal_Map.zip"), "fake-zip");
+
+        ArenaRepository repo = new ArenaRepository(arenasDir, null);
+        ArenaManager arenaManager = new ArenaManager(repo, null);
+        WorldImportManager manager = new WorldImportManager(
+                serverWorldsDir,
+                pluginWorldsDir,
+                arenaManager,
+                () -> null,
+                null
+        );
+
+        List<WorldImportManager.ImportableWorld> discovered = manager.discoverImportableWorlds();
+        assertTrue(discovered.stream().anyMatch(w ->
+                w.name().equals("bedrock_box.mcworld")
+                        && w.importSource() == WorldImportManager.WorldImportSource.MCWORLD));
+        assertTrue(discovered.stream().anyMatch(w ->
+                w.name().equals("Canal_Map.zip")
+                        && w.importSource() == WorldImportManager.WorldImportSource.ZIP));
+
+        WorldImportManager.ImportResult result = manager.importWorld("bedrock_box.mcworld", null);
+        assertFalse(result.success());
+        assertTrue(result.message().contains("Bedrock"));
+        assertTrue(result.message().contains(WorldImportManager.CHUNKER_URL));
+    }
+
+    private static byte[] createGzipLevelDatBytes() throws IOException {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        try (GZIPOutputStream gz = new GZIPOutputStream(baos)) {
+            gz.write(new byte[]{0x0A, 0x00, 0x00});
+        }
+        return baos.toByteArray();
+    }
+
+    private static void putBytes(ZipOutputStream zos, String name, byte[] bytes) throws IOException {
+        zos.putNextEntry(new ZipEntry(name));
+        zos.write(bytes);
+        zos.closeEntry();
     }
 
     private static void createFakeWorld(Path worldDir) throws IOException {
