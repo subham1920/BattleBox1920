@@ -27,6 +27,26 @@ public final class CustomItemRegistry {
     private final NamespacedKey throwerKey;
     private final NamespacedKey arenaKey;
     private final Map<String, CustomItemDefinition> definitions;
+    private final Map<String, String> aliases = Map.ofEntries(
+            Map.entry("ORB_OF_SPEED", "ORB_SPEED"),
+            Map.entry("ORB_OF_LEVITATION", "ORB_HOVERING"),
+            Map.entry("ORB_LEVITATION", "ORB_HOVERING"),
+            Map.entry("ORB_OF_HARMING", "ORB_HARMING"),
+            Map.entry("ORB_OF_HEALING", "ORB_HEALING"),
+            Map.entry("ORB_OF_REGEN", "ORB_REGEN"),
+            Map.entry("ORB_OF_REGENERATION", "ORB_REGEN"),
+            Map.entry("ORB_OF_GLOWING", "ORB_GLOWING"),
+            Map.entry("ORB_OF_CLEANSING", "ORB_CLEANSING"),
+            Map.entry("TIMED_ORB_OF_HARMING", "TIMED_ORB_HARMING"),
+            Map.entry("TIMED_ORB_OF_BLINDNESS", "QUICK_TIMED_ORB_BLINDNESS"),
+            Map.entry("TIMED_ORB_BLINDNESS", "QUICK_TIMED_ORB_BLINDNESS"),
+            Map.entry("TIMED_ORB_OF_HEALING", "TIMED_ORB_HEALING"),
+            Map.entry("TIMED_ORB_OF_REGEN", "TIMED_ORB_REGEN"),
+            Map.entry("SPARK_OF_SPEED", "SPARK_SPEED"),
+            Map.entry("SPARK_OF_REGEN", "SPARK_REGEN"),
+            Map.entry("SPARK_OF_LEVITATION", "SPARK_LEVITATION"),
+            Map.entry("SPARK_OF_INVISIBILITY", "SPARK_INVISIBILITY")
+    );
 
     public CustomItemRegistry() {
         this(
@@ -84,7 +104,9 @@ public final class CustomItemRegistry {
         if (id == null || id.isBlank()) {
             return Optional.empty();
         }
-        return Optional.ofNullable(definitions.get(id.trim().toUpperCase(Locale.ROOT)));
+        String normalized = id.trim().toUpperCase(Locale.ROOT);
+        String canonical = aliases.getOrDefault(normalized, normalized);
+        return Optional.ofNullable(definitions.get(canonical));
     }
 
     public @NotNull Collection<CustomItemDefinition> all() {
@@ -208,8 +230,42 @@ public final class CustomItemRegistry {
                         true,
                         Color.fromRGB(0x484D48)
                 ),
+                new CustomItemDefinition(
+                        "SPARK_LEVITATION",
+                        CustomItemType.SPARK,
+                        Material.SHULKER_SHELL,
+                        "<white><bold>Levitation Spark</bold></white>",
+                        "Left-click an enemy to float them upward with Levitation.",
+                        ItemEffectKind.POTION_EFFECT,
+                        "levitation",
+                        1,
+                        40,
+                        0.0,
+                        0.0,
+                        0,
+                        TargetFilter.ENEMIES_ONLY,
+                        true,
+                        Color.fromRGB(0xE0FFFF)
+                ),
 
                 // --- Orbs ---
+                new CustomItemDefinition(
+                        "ORB_SPEED",
+                        CustomItemType.ORB,
+                        Material.SNOWBALL,
+                        "<aqua><bold>Speed Orb</bold></aqua>",
+                        "Grants Speed II to allies in radius.",
+                        ItemEffectKind.POTION_EFFECT,
+                        "speed",
+                        1,
+                        100,
+                        0.0,
+                        3.5,
+                        0,
+                        TargetFilter.ALLIES_ONLY,
+                        false,
+                        Color.fromRGB(0x55FFFF)
+                ),
                 new CustomItemDefinition(
                         "ORB_HARMING",
                         CustomItemType.ORB,
@@ -364,6 +420,40 @@ public final class CustomItemRegistry {
                         TargetFilter.ENEMIES_ONLY,
                         false,
                         Color.fromRGB(0x55AA22)
+                ),
+                new CustomItemDefinition(
+                        "TIMED_ORB_HEALING",
+                        CustomItemType.TIMED_ORB,
+                        Material.GLISTERING_MELON_SLICE,
+                        "<red><bold>Timed Healing Orb</bold></red>",
+                        "Detonates after 2.2s, healing allies by 4 hearts.",
+                        ItemEffectKind.INSTANT_HEAL,
+                        null,
+                        0,
+                        0,
+                        8.0,
+                        3.5,
+                        44,
+                        TargetFilter.ALLIES_ONLY,
+                        false,
+                        Color.fromRGB(0xFF5577)
+                ),
+                new CustomItemDefinition(
+                        "TIMED_ORB_REGEN",
+                        CustomItemType.TIMED_ORB,
+                        Material.PINK_DYE,
+                        "<light_purple><bold>Timed Regeneration Orb</bold></light_purple>",
+                        "Detonates after 2.2s, granting Regeneration II to allies.",
+                        ItemEffectKind.POTION_EFFECT,
+                        "regeneration",
+                        1,
+                        100,
+                        0.0,
+                        3.5,
+                        44,
+                        TargetFilter.ALLIES_ONLY,
+                        false,
+                        Color.fromRGB(0xFF77DD)
                 )
         );
     }

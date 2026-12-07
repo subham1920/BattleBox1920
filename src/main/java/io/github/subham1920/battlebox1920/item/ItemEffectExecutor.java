@@ -1,7 +1,9 @@
 package io.github.subham1920.battlebox1920.item;
 
+import io.github.subham1920.battlebox1920.setup.SetupMessages;
 import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
@@ -12,8 +14,10 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.damage.DamageType;
+import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.potion.PotionEffectTypeCategory;
@@ -37,8 +41,19 @@ public final class ItemEffectExecutor {
             @Nullable UUID sourceUuid,
             @Nullable Entity directCausingEntity
     ) {
+        applySingleTarget(def, target, sourceUuid, directCausingEntity, CombatContext.DEFAULT);
+    }
+
+    public static void applySingleTarget(
+            @NotNull CustomItemDefinition def,
+            @NotNull LivingEntity target,
+            @Nullable UUID sourceUuid,
+            @Nullable Entity directCausingEntity,
+            @NotNull CombatContext combatContext
+    ) {
         Objects.requireNonNull(def, "def");
         Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(combatContext, "combatContext");
 
         switch (def.effectKind()) {
             case POTION_EFFECT -> {
@@ -46,17 +61,22 @@ public final class ItemEffectExecutor {
                 if (effectType != null) {
                     target.addPotionEffect(new PotionEffect(effectType, Math.max(1, def.durationTicks()), Math.max(0, def.amplifier())));
                 }
+                if (def.targetFilter() == TargetFilter.ENEMIES_ONLY && sourceUuid != null) {
+                    combatContext.recordDamage(target.getUniqueId(), sourceUuid);
+                }
             }
             case INSTANT_DAMAGE -> {
+                if (sourceUuid != null) {
+                    combatContext.recordDamage(target.getUniqueId(), sourceUuid);
+                }
                 Entity causer = sourceUuid != null ? Bukkit.getEntity(sourceUuid) : directCausingEntity;
+                Entity direct = directCausingEntity != null ? directCausingEntity : causer;
                 DamageSource.Builder builder = DamageSource.builder(DamageType.MAGIC);
-                if (directCausingEntity != null) {
-                    builder.withDirectEntity(directCausingEntity);
+                if (direct != null) {
+                    builder.withDirectEntity(direct);
                 }
                 if (causer != null) {
                     builder.withCausingEntity(causer);
-                } else if (directCausingEntity != null) {
-                    builder.withCausingEntity(directCausingEntity);
                 }
                 target.damage(def.directAmount(), builder.build());
             }
@@ -76,7 +96,7 @@ public final class ItemEffectExecutor {
         }
     }
 
-    public static void triggerAreaOfEffect(
+    public static int triggerAreaOfEffect(
             @NotNull CustomItemDefinition def,
             @NotNull Location center,
             @Nullable UUID sourceUuid,
@@ -85,11 +105,12 @@ public final class ItemEffectExecutor {
     ) {
         World world = center.getWorld();
         if (world == null) {
-            return;
+            return 0;
         }
         double radius = Math.max(0.5, def.radius());
+        int hitCount = 0;
         for (Entity nearby : world.getNearbyEntities(center, radius, radius, radius)) {
-            if (!(nearby instanceof LivingEntity living)) {
+            if (!(nearby instanceof LivingEntity living) || living instanceof ArmorStand) {
                 continue;
             }
             if (living.getLocation().distanceSquared(center) > radius * radius) {
@@ -98,10 +119,24 @@ public final class ItemEffectExecutor {
             if (!combatContext.canAffect(sourceUuid, living, def.targetFilter())) {
                 continue;
             }
-            applySingleTarget(def, living, sourceUuid, directSource);
+            applySingleTarget(def, living, sourceUuid, directSource, combatContext);
+            hitCount++;
         }
 
         spawnBurstVisuals(def, center);
+
+        // Solo/sandbox testing feedback outside any active match
+        if (sourceUuid != null && combatContext.activeArenaId(center) == null) {
+            Player thrower = Bukkit.getPlayer(sourceUuid);
+            if (thrower != null && thrower.isOnline()) {
+                thrower.sendActionBar(SetupMessages.parse(
+                        "<gray>[<aqua><item></aqua>] Hit <yellow><count></yellow> entity(ies)</gray>",
+                        Placeholder.unparsed("item", def.id()),
+                        Placeholder.unparsed("count", String.valueOf(hitCount))
+                ));
+            }
+        }
+        return hitCount;
     }
 
     public static void spawnBurstVisuals(@NotNull CustomItemDefinition def, @NotNull Location center) {

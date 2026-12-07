@@ -11,6 +11,7 @@ import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.item.CombatContext;
 import io.github.subham1920.battlebox1920.item.CustomItemRegistry;
+import io.github.subham1920.battlebox1920.item.TargetFilter;
 import io.github.subham1920.battlebox1920.item.TimedOrbManager;
 import io.github.subham1920.battlebox1920.kit.KitLoadoutApplier;
 import io.github.subham1920.battlebox1920.kit.KitManager;
@@ -18,7 +19,9 @@ import io.github.subham1920.battlebox1920.setup.SetupMessages;
 import io.github.subham1920.battlebox1920.storage.StatsRepository;
 import io.github.subham1920.battlebox1920.ui.MatchHotbarItems;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.NotNull;
@@ -292,6 +295,49 @@ public final class MatchManager implements CombatContext {
     public boolean isSpectating(@NotNull UUID playerUuid) {
         BattleBoxMatch match = matchByPlayer.get(playerUuid);
         return match != null && match.isSpectating(playerUuid);
+    }
+
+    @Override
+    public boolean canUseCustomItems(@NotNull Player player) {
+        if (player.getGameMode() == GameMode.SPECTATOR) {
+            return false;
+        }
+        BattleBoxMatch match = matchByPlayer.get(player.getUniqueId());
+        if (match == null) {
+            return true;
+        }
+        if (match.state() != MatchState.ACTIVE || match.isSpectating(player.getUniqueId())) {
+            return false;
+        }
+        return match.playerState(player.getUniqueId()).map(MatchPlayerState::isAlive).orElse(false);
+    }
+
+    @Override
+    public boolean canAffect(@Nullable UUID sourceUuid, @NotNull Entity target, @NotNull TargetFilter filter) {
+        if (target instanceof Player player) {
+            BattleBoxMatch targetMatch = matchByPlayer.get(player.getUniqueId());
+            if (targetMatch != null) {
+                if (targetMatch.state() != MatchState.ACTIVE || targetMatch.isSpectating(player.getUniqueId())) {
+                    return false;
+                }
+                if (!targetMatch.playerState(player.getUniqueId()).map(MatchPlayerState::isAlive).orElse(false)) {
+                    return false;
+                }
+            }
+        }
+        return CombatContext.super.canAffect(sourceUuid, target, filter);
+    }
+
+    @Override
+    public void recordDamage(@NotNull UUID targetUuid, @Nullable UUID attackerUuid) {
+        if (attackerUuid == null || targetUuid.equals(attackerUuid)) {
+            return;
+        }
+        BattleBoxMatch match = matchByPlayer.get(targetUuid);
+        if (match == null || match.state() != MatchState.ACTIVE) {
+            return;
+        }
+        match.playerState(targetUuid).ifPresent(state -> state.recordDamageFrom(attackerUuid, System.currentTimeMillis()));
     }
 
     @Override

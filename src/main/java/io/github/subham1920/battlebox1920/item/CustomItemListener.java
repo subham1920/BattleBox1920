@@ -3,6 +3,7 @@ package io.github.subham1920.battlebox1920.item;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Sound;
+import org.bukkit.block.BlockFace;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Snowball;
@@ -67,7 +68,8 @@ public final class CustomItemListener implements Listener {
 
         event.setCancelled(true);
         Player player = event.getPlayer();
-        if (player.getGameMode() == GameMode.SPECTATOR || combatContextSupplier.get().isSpectating(player.getUniqueId())) {
+        CombatContext context = combatContextSupplier.get();
+        if (!context.canUseCustomItems(player)) {
             return;
         }
 
@@ -79,7 +81,7 @@ public final class CustomItemListener implements Listener {
                 return;
             }
             consumeOneFromMainHand(player);
-            ItemEffectExecutor.applySingleTarget(def, player, player.getUniqueId(), player);
+            ItemEffectExecutor.applySingleTarget(def, player, player.getUniqueId(), player, context);
             ItemEffectExecutor.spawnBurstVisuals(def, player.getLocation());
             return;
         }
@@ -88,7 +90,7 @@ public final class CustomItemListener implements Listener {
             return;
         }
         consumeOneFromMainHand(player);
-        String arenaId = combatContextSupplier.get().activeArenaId(player.getLocation());
+        String arenaId = context.activeArenaId(player.getLocation());
         player.launchProjectile(Snowball.class, player.getLocation().getDirection().multiply(1.45), snowball ->
                 factory.tagProjectile(snowball, def, player.getUniqueId(), arenaId)
         );
@@ -107,7 +109,7 @@ public final class CustomItemListener implements Listener {
         }
 
         CombatContext context = combatContextSupplier.get();
-        if (context.isSpectating(attacker.getUniqueId())
+        if (!context.canUseCustomItems(attacker)
                 || !context.canAffect(attacker.getUniqueId(), target, def.targetFilter())) {
             return;
         }
@@ -116,7 +118,8 @@ public final class CustomItemListener implements Listener {
         }
 
         consumeOneFromMainHand(attacker);
-        ItemEffectExecutor.applySingleTarget(def, target, attacker.getUniqueId(), attacker);
+        context.recordDamage(target.getUniqueId(), attacker.getUniqueId());
+        ItemEffectExecutor.applySingleTarget(def, target, attacker.getUniqueId(), attacker, context);
         ItemEffectExecutor.spawnBurstVisuals(def, target.getLocation());
     }
 
@@ -135,12 +138,13 @@ public final class CustomItemListener implements Listener {
         UUID throwerUuid = parseUuid(rawThrower);
         String arenaId = snowball.getPersistentDataContainer().get(registry.arenaKey(), PersistentDataType.STRING);
         Location impact = snowball.getLocation();
+        BlockFace hitFace = event.getHitBlockFace();
         CombatContext context = combatContextSupplier.get();
 
         if (def.type() == CustomItemType.ORB) {
             ItemEffectExecutor.triggerAreaOfEffect(def, impact, throwerUuid, snowball, context);
         } else if (def.type() == CustomItemType.TIMED_ORB) {
-            timedOrbManager.spawnTimedOrb(def, impact, throwerUuid, arenaId, context);
+            timedOrbManager.spawnTimedOrb(def, impact, hitFace, throwerUuid, arenaId, context);
         }
     }
 
@@ -155,6 +159,9 @@ public final class CustomItemListener implements Listener {
     }
 
     private static void consumeOneFromMainHand(@NotNull Player player) {
+        if (player.getGameMode() == GameMode.CREATIVE) {
+            return;
+        }
         ItemStack hand = player.getInventory().getItemInMainHand();
         if (hand.getAmount() <= 1) {
             player.getInventory().setItemInMainHand(ItemStack.empty());

@@ -1,5 +1,7 @@
 package io.github.subham1920.battlebox1920.item;
 
+import org.bukkit.Location;
+import org.bukkit.block.BlockFace;
 import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
@@ -18,7 +20,7 @@ class CustomItemRegistryTest {
         // Sparks
         for (String sparkId : new String[]{
                 "SPARK_SPEED", "SPARK_REGEN", "SPARK_INVISIBILITY",
-                "SPARK_HEAL", "SPARK_SLOWNESS", "SPARK_WEAKNESS"
+                "SPARK_HEAL", "SPARK_SLOWNESS", "SPARK_WEAKNESS", "SPARK_LEVITATION"
         }) {
             CustomItemDefinition def = registry.find(sparkId).orElse(null);
             assertNotNull(def, "Missing spark: " + sparkId);
@@ -27,11 +29,12 @@ class CustomItemRegistryTest {
             assertEquals(0, def.fuseTicks());
         }
         assertTrue(registry.find("SPARK_SLOWNESS").orElseThrow().offensiveLeftClick());
+        assertTrue(registry.find("SPARK_LEVITATION").orElseThrow().offensiveLeftClick());
         assertFalse(registry.find("SPARK_SPEED").orElseThrow().offensiveLeftClick());
 
-        // Orbs
+        // Orbs (plus friendly aliases)
         for (String orbId : new String[]{
-                "ORB_HARMING", "ORB_HEALING", "ORB_REGEN",
+                "ORB_SPEED", "ORB_HARMING", "ORB_HEALING", "ORB_REGEN",
                 "ORB_GLOWING", "ORB_CLEANSING", "ORB_HOVERING"
         }) {
             CustomItemDefinition def = registry.find(orbId).orElse(null);
@@ -41,6 +44,10 @@ class CustomItemRegistryTest {
             assertTrue(def.radius() > 0.0, "Orb must have positive radius: " + orbId);
             assertEquals(0, def.fuseTicks());
         }
+        assertEquals("ORB_SPEED", registry.find("orb_of_speed").orElseThrow().id());
+        assertEquals("ORB_HOVERING", registry.find("orb_of_levitation").orElseThrow().id());
+        assertEquals("ORB_HARMING", registry.find("orb_of_harming").orElseThrow().id());
+        assertEquals(TargetFilter.ALLIES_ONLY, registry.find("ORB_SPEED").orElseThrow().targetFilter());
         assertEquals(TargetFilter.ALLIES_ONLY, registry.find("ORB_REGEN").orElseThrow().targetFilter());
         assertEquals(TargetFilter.ALLIES_ONLY, registry.find("ORB_CLEANSING").orElseThrow().targetFilter());
         assertEquals(TargetFilter.ENEMIES_ONLY, registry.find("ORB_GLOWING").orElseThrow().targetFilter());
@@ -62,6 +69,33 @@ class CustomItemRegistryTest {
         assertEquals(CustomItemType.TIMED_ORB, timedPoison.type());
         assertEquals(44, timedPoison.fuseTicks());
         assertEquals("poison", timedPoison.effectKey());
+
+        CustomItemDefinition timedHealing = registry.find("TIMED_ORB_HEALING").orElseThrow();
+        assertEquals(CustomItemType.TIMED_ORB, timedHealing.type());
+        assertEquals(44, timedHealing.fuseTicks());
+        assertEquals(TargetFilter.ALLIES_ONLY, timedHealing.targetFilter());
+        assertEquals(ItemEffectKind.INSTANT_HEAL, timedHealing.effectKind());
+
+        CustomItemDefinition timedRegen = registry.find("TIMED_ORB_REGEN").orElseThrow();
+        assertEquals(CustomItemType.TIMED_ORB, timedRegen.type());
+        assertEquals(44, timedRegen.fuseTicks());
+        assertEquals("regeneration", timedRegen.effectKey());
+        assertEquals(TargetFilter.ALLIES_ONLY, timedRegen.targetFilter());
+    }
+
+    @Test
+    void timedOrbAnchorOffsetsAlongHitBlockFace() {
+        Location impact = new Location(null, 10.0, 64.0, 10.0);
+        Location upOffset = TimedOrbManager.computeAnchoredLocation(impact, BlockFace.UP);
+        assertEquals(10.0, upOffset.getX(), 1e-6);
+        assertEquals(64.25, upOffset.getY(), 1e-6);
+        assertEquals(10.0, upOffset.getZ(), 1e-6);
+
+        Location northOffset = TimedOrbManager.computeAnchoredLocation(impact, BlockFace.NORTH);
+        assertEquals(9.75, northOffset.getZ(), 1e-6);
+
+        Location entityHit = TimedOrbManager.computeAnchoredLocation(impact, null);
+        assertEquals(impact, entityHit);
     }
 
     @Test

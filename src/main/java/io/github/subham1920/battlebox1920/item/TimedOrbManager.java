@@ -1,11 +1,13 @@
 package io.github.subham1920.battlebox1920.item;
 
+import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
+import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.inventory.ItemStack;
@@ -43,6 +45,17 @@ public final class TimedOrbManager {
             @Nullable String arenaId,
             @NotNull CombatContext combatContext
     ) {
+        spawnTimedOrb(def, impactLocation, null, throwerUuid, arenaId, combatContext);
+    }
+
+    public void spawnTimedOrb(
+            @NotNull CustomItemDefinition def,
+            @NotNull Location impactLocation,
+            @Nullable BlockFace hitFace,
+            @Nullable UUID throwerUuid,
+            @Nullable String arenaId,
+            @NotNull CombatContext combatContext
+    ) {
         Objects.requireNonNull(def, "def");
         Objects.requireNonNull(impactLocation, "impactLocation");
         Objects.requireNonNull(combatContext, "combatContext");
@@ -52,7 +65,7 @@ public final class TimedOrbManager {
             return;
         }
 
-        Location anchor = impactLocation.clone();
+        Location anchor = computeAnchoredLocation(impactLocation, hitFace);
         String key = (arenaId == null || arenaId.isBlank()) ? GLOBAL_ARENA_KEY : arenaId;
         long expectedEpoch = epochFor(key).get();
         int fuseTicks = Math.max(TICK_PERIOD, def.fuseTicks());
@@ -74,25 +87,45 @@ public final class TimedOrbManager {
 
             AtomicInteger elapsedTicks = new AtomicInteger(0);
             ScheduledTask task = scheduler.runAtLocationTimer(anchor, scheduledTask -> {
-                if (!marker.isValid()) {
+                try {
+                    if (epochFor(key).get() != expectedEpoch || !marker.isValid()) {
+                        cleanupEntry(entry);
+                        scheduledTask.cancel();
+                        return;
+                    }
+
+                    int elapsed = elapsedTicks.addAndGet(TICK_PERIOD);
+                    double progress = Math.min(1.0, (double) elapsed / fuseTicks);
+                    renderTickVisuals(def, anchor, progress);
+
+                    if (elapsed >= fuseTicks) {
+                        cleanupEntry(entry);
+                        scheduledTask.cancel();
+                        ItemEffectExecutor.triggerAreaOfEffect(def, anchor, throwerUuid, null, combatContext);
+                    }
+                } catch (Throwable t) {
+                    ErrorLogger.global().log("ticking TimedOrb " + def.id() + " in " + key, t);
                     cleanupEntry(entry);
                     scheduledTask.cancel();
-                    return;
-                }
-
-                int elapsed = elapsedTicks.addAndGet(TICK_PERIOD);
-                double progress = Math.min(1.0, (double) elapsed / fuseTicks);
-                renderTickVisuals(def, anchor, progress);
-
-                if (elapsed >= fuseTicks) {
-                    cleanupEntry(entry);
-                    scheduledTask.cancel();
-                    ItemEffectExecutor.triggerAreaOfEffect(def, anchor, throwerUuid, null, combatContext);
                 }
             }, 1L, TICK_PERIOD);
 
             entry.setTask(task);
         });
+    }
+
+    /**
+     * Offsets the impact point along {@code hitFace} so visuals and markers do not clip into blocks.
+     */
+    public static @NotNull Location computeAnchoredLocation(
+            @NotNull Location impactLocation,
+            @Nullable BlockFace hitFace
+    ) {
+        Location anchor = impactLocation.clone();
+        if (hitFace != null) {
+            anchor.add(hitFace.getDirection().multiply(0.25));
+        }
+        return anchor;
     }
 
     public void cancelAllForArena(@NotNull String arenaId) {

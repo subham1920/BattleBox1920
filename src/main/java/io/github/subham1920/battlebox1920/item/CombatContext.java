@@ -1,5 +1,6 @@
 package io.github.subham1920.battlebox1920.item;
 
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
@@ -32,6 +33,14 @@ public interface CombatContext {
 
     default boolean isSpectating(@NotNull UUID playerUuid) {
         return false;
+    }
+
+    default boolean canUseCustomItems(@NotNull Player player) {
+        Objects.requireNonNull(player, "player");
+        return player.getGameMode() != GameMode.SPECTATOR && !isSpectating(player.getUniqueId());
+    }
+
+    default void recordDamage(@NotNull UUID targetUuid, @Nullable UUID attackerUuid) {
     }
 
     default boolean canAffect(@Nullable UUID sourceUuid, @NotNull Entity target, @NotNull TargetFilter filter) {
