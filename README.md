@@ -19,19 +19,20 @@ An open-source, **Folia-safe** Paper/Purpur Minecraft minigame plugin recreating
 - **Optional Plugins:** PlaceholderAPI `2.11.6+`, AdvancedSlimePaper (`SLIME` reset strategy)
 
 ## Quick Start & Arena Setup
-1. Drop `BattleBox1920-<version>.jar` into `plugins/` and start your server (SQLite + `kits.yml` + `config.yml` initialize automatically).
-2. Run `/bb setup` to open the **Arenas Dashboard** Chest GUI.
-3. Click **Create New Arena** to open the **Paper 26.1 Native Dialog** form (ID, display name, mode, center material, timers).
-4. Use the PDC hotbar tools and live particle previews to set:
-   - **Slot 0:** Arena Bounds (`Left=Pos1`, `Right=Pos2`)
+1. Drop `BattleBox1920-<version>.jar` into `plugins/` and start your server (SQLite + `kits.yml` + `config.yml` initialize automatically, along with `plugins/BattleBox1920/worlds/` for importing pre-built maps).
+2. Run `/bb setup` to open the **Arenas Dashboard** Chest GUI:
+   - Click **Create New Arena** to build inside the current world using the **Paper 26.1 Native Dialog** form (ID, display name, mode, center material, timers), **or**
+   - Drop a built world folder into `plugins/BattleBox1920/worlds/<world>` (or place it in the server root) and run `/bb import <worldFolder> [arenaId]` — or click **Import World** in `/bb setup` — to copy/load it with a void generator (`VoidChunkGenerator`) as a **Whole-World Arena** where manual Pos1/Pos2 bounds are optional.
+3. Use the PDC hotbar tools and live particle previews to set:
+   - **Slot 0:** Arena Bounds (`Left=Pos1`, `Right=Pos2`) *(optional for whole-world imported arenas)*
    - **Slot 1:** 3×3 Capture Center (`Right-Click` center block, or `Shift+Right-Click` for manual corners)
    - **Slot 2:** Waiting Lobby (`Left-Click`) & Spectator Spawn (`Right-Click`)
    - **Slot 3:** Team Spawns (`Right-Click`, auto-detects colored floor blocks; `Shift+Right-Click` cycles `RED → BLUE → LIME → YELLOW`)
    - **Slot 4:** Team Starting Gates (`Left=Pos1`, `Right=Pos2`)
    - **Slot 7:** Checklist & Quick-Teleport GUI / Enable toggle
    - **Slot 8:** Save & Exit Setup (restores your inventory & gamemode)
-5. Valid arenas show a **Save & Test** button in the checklist GUI to save, enable, exit setup, join, and launch a solo test match immediately.
-6. Players join via `/bb play` (GUI), `/bb join`, right-clicking a bound `[BattleBox]` lobby sign, or auto-join in `DEDICATED` mode, and can return after disconnects via `/bb rejoin` within `rejoin.grace-seconds`.
+4. Valid arenas show a **Save & Test** button in the checklist GUI to save, enable, exit setup, join, and launch a solo test match immediately.
+5. Players join via `/bb play` (GUI), `/bb join`, right-clicking a bound `[BattleBox]` lobby sign, or auto-join in `DEDICATED` mode, and can return after disconnects via `/bb rejoin` within `rejoin.grace-seconds`.
 
 ## Configuration Files
 - `config.yml`: Server mode (`MULTI_ARENA` / `DEDICATED`), storage backend, game rules, and `rejoin` grace settings.
@@ -55,6 +56,7 @@ Eliminated players enter **Adventure-Flight Spectator** mode (`GameMode.ADVENTUR
 | `/bb stats [player]` | View lifetime Battle Box statistics | Everyone |
 | `/bb top [points\|kills\|wins\|round_wins\|wool]` | View top-10 cached leaderboard | Everyone |
 | `/bb setup [arenaId\|save\|exit]` | Open Setup Dashboard or edit an idle arena | `battlebox1920.admin` |
+| `/bb import <worldFolder> [arenaId]` | Import a map world as a whole-world arena and enter setup | `battlebox1920.admin` |
 | `/bb edit <arenaId>` | Shortcut to enter setup mode for an idle arena | `battlebox1920.admin` |
 | `/bb enable <arenaId>` | Validate and enable an arena for play | `battlebox1920.admin` |
 | `/bb disable <arenaId>` | Disable an arena and safely stop any active match | `battlebox1920.admin` |
@@ -66,7 +68,7 @@ Eliminated players enter **Adventure-Flight Spectator** mode (`GameMode.ADVENTUR
 ## Permissions
 | Permission | Description | Default |
 | --- | --- | --- |
-| `battlebox1920.admin` | Access arena management (`/bb setup`, `/bb edit`, `/bb enable`, `/bb disable`, `/bb stop`), `/bb forcestart`, `/bb giveitem`, and `/bb reload` | OP |
+| `battlebox1920.admin` | Access arena management (`/bb setup`, `/bb import`, `/bb edit`, `/bb enable`, `/bb disable`, `/bb stop`), `/bb forcestart`, `/bb giveitem`, and `/bb reload` | OP |
 
 ## PlaceholderAPI Placeholders (`%battlebox1920_<name>%`)
 - **Player Stats (non-blocking cache):** `points`, `kills`, `deaths`, `match_wins`, `round_wins`, `wool_placed`, `favorite_kit`

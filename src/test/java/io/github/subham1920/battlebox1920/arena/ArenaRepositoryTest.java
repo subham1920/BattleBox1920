@@ -13,6 +13,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ArenaRepositoryTest {
@@ -82,5 +83,38 @@ class ArenaRepositoryTest {
         assertTrue(repo.delete("canal_clash"));
         assertFalse(Files.exists(tempDir.resolve("canal_clash.yml")));
         assertTrue(repo.loadAll().isEmpty());
+    }
+
+    @Test
+    void savesAndLoadsWholeWorldFlag() throws IOException {
+        ArenaRepository repo = new ArenaRepository(tempDir, null);
+        ArenaDefinition wholeWorldArena = new ArenaDefinition(
+                "sky_isle",
+                "Sky Isle",
+                "sky_isle_world",
+                true,
+                true,
+                GameModeType.STANDALONE_4V4,
+                CenterMaterialType.CONCRETE,
+                60,
+                15,
+                new SpawnPoint(0.5, 65.0, 0.5, 0.0f, 0.0f),
+                new SpawnPoint(0.5, 78.0, 0.5, 0.0f, 20.0f),
+                null,
+                CuboidRegion.fromCenter3x3(new BlockPos(0, 64, 0)),
+                Map.of(
+                        TeamColor.RED, new TeamArenaData(new SpawnPoint(-15.5, 65.0, 0.5, -90.0f, 0.0f), null),
+                        TeamColor.BLUE, new TeamArenaData(new SpawnPoint(15.5, 65.0, 0.5, 90.0f, 0.0f), null)
+                )
+        );
+
+        repo.save(wholeWorldArena);
+        List<ArenaDefinition> loaded = repo.loadAll();
+        assertEquals(1, loaded.size());
+        ArenaDefinition roundTripped = loaded.getFirst();
+        assertTrue(roundTripped.wholeWorld());
+        assertNull(roundTripped.arenaBounds());
+        assertTrue(roundTripped.validate().valid());
+        assertTrue(roundTripped.isReadyAndEnabled());
     }
 }

@@ -129,7 +129,7 @@ public final class InPlaceArenaResetStrategy implements ArenaResetStrategy {
             CuboidRegion bounds = arena.arenaBounds();
             List<BlockPos> matchedKeys = new ArrayList<>();
             for (Map.Entry<BlockPos, BlockData> entry : tracked.entrySet()) {
-                if (bounds == null || bounds.contains(entry.getKey())) {
+                if (arena.wholeWorld() || bounds == null || bounds.contains(entry.getKey())) {
                     blocksToRestore.putIfAbsent(entry.getKey(), entry.getValue());
                     matchedKeys.add(entry.getKey());
                 }
@@ -146,7 +146,11 @@ public final class InPlaceArenaResetStrategy implements ArenaResetStrategy {
         }
 
         Set<Long> allChunks = new HashSet<>(blocksByChunk.keySet());
-        if (arena.arenaBounds() != null) {
+        if (arena.wholeWorld()) {
+            for (Chunk loaded : world.getLoadedChunks()) {
+                allChunks.add(CuboidRegion.packChunkKey(loaded.getX(), loaded.getZ()));
+            }
+        } else if (arena.arenaBounds() != null) {
             allChunks.addAll(arena.arenaBounds().chunkKeys());
         }
 
@@ -156,6 +160,7 @@ public final class InPlaceArenaResetStrategy implements ArenaResetStrategy {
 
         List<CompletableFuture<Void>> futures = new ArrayList<>(allChunks.size());
         CuboidRegion bounds = arena.arenaBounds();
+        boolean wholeWorld = arena.wholeWorld();
 
         for (Long chunkKey : allChunks) {
             int cx = CuboidRegion.unpackChunkX(chunkKey);
@@ -170,11 +175,11 @@ public final class InPlaceArenaResetStrategy implements ArenaResetStrategy {
                         BlockPos pos = restore.getKey();
                         world.getBlockAt(pos.x(), pos.y(), pos.z()).setBlockData(restore.getValue(), false);
                     }
-                    if (bounds != null && world.isChunkLoaded(cx, cz)) {
+                    if ((wholeWorld || bounds != null) && world.isChunkLoaded(cx, cz)) {
                         Chunk chunk = world.getChunkAt(cx, cz);
                         for (Entity entity : chunk.getEntities()) {
                             if ((entity instanceof Item || entity instanceof Projectile)
-                                    && bounds.contains(entity.getLocation())) {
+                                    && (wholeWorld || bounds.contains(entity.getLocation()))) {
                                 entity.remove();
                             }
                         }

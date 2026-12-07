@@ -112,4 +112,32 @@ class ArenaDefinitionTest {
         assertFalse(base.withCenterRegion(tallCenter).validate().valid());
         assertTrue(base.withCenterRegion(CuboidRegion.fromCenter3x3(new BlockPos(0, 64, 0))).validate().valid());
     }
+
+    @Test
+    void wholeWorldArenaValidatesWithoutBoundsAndMatchesWorldBlocks() {
+        ArenaDefinition wholeWorld = ArenaDefinition.createDraft(
+                "imported_isle",
+                "Imported Isle",
+                "bb_isle",
+                GameModeType.STANDALONE_4V4,
+                CenterMaterialType.WOOL,
+                60,
+                15,
+                true,
+                true
+        ).withLobbySpawn(new SpawnPoint(0, 65, 0, 0f, 0f))
+         .withSpectatorSpawn(new SpawnPoint(0, 75, 0, 0f, 0f))
+         .withCenterRegion(CuboidRegion.fromCenter3x3(new BlockPos(0, 64, 0)))
+         .withTeamSpawn(TeamColor.RED, new SpawnPoint(-12, 65, 0, -90f, 0f))
+         .withTeamSpawn(TeamColor.BLUE, new SpawnPoint(12, 65, 0, 90f, 0f));
+
+        ArenaValidationResult result = wholeWorld.validate();
+        assertTrue(result.valid());
+        assertTrue(wholeWorld.isReadyAndEnabled());
+        assertTrue(result.checks().stream()
+                .anyMatch(c -> "arena_bounds".equals(c.key()) && c.passed() && c.detail().contains("Whole-world arena")));
+
+        assertTrue(wholeWorld.containsBlock("bb_isle", new BlockPos(999, 120, -500)));
+        assertFalse(wholeWorld.containsBlock("world", new BlockPos(0, 64, 0)));
+    }
 }

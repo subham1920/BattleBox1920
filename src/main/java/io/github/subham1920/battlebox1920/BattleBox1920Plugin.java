@@ -7,6 +7,7 @@ import io.github.subham1920.battlebox1920.arena.ArenaManager;
 import io.github.subham1920.battlebox1920.arena.ArenaRepository;
 import io.github.subham1920.battlebox1920.arena.reset.ArenaResetStrategy;
 import io.github.subham1920.battlebox1920.arena.reset.ArenaResetStrategyFactory;
+import io.github.subham1920.battlebox1920.arena.world.WorldImportManager;
 import io.github.subham1920.battlebox1920.command.BattleBoxCommand;
 import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
 import io.github.subham1920.battlebox1920.config.ConfigLoader;
@@ -54,6 +55,7 @@ public final class BattleBox1920Plugin extends JavaPlugin {
     private TabConfig tabConfig;
     private StorageManager storageManager;
     private ArenaManager arenaManager;
+    private WorldImportManager worldImportManager;
     private ArenaResetStrategy arenaResetStrategy;
     private SetupSessionManager setupSessionManager;
     private CustomItemRegistry customItemRegistry;
@@ -87,6 +89,13 @@ public final class BattleBox1920Plugin extends JavaPlugin {
                 getLogger()
         );
         this.arenaManager.reloadAll();
+        this.worldImportManager = new WorldImportManager(
+                this,
+                arenaManager,
+                this::getBattleBoxConfig,
+                getLogger()
+        );
+        this.worldImportManager.loadArenaWorldsOnStartup();
 
         this.arenaResetStrategy = ArenaResetStrategyFactory.create(
                 battleBoxConfig.arenaReset().strategy(),
@@ -99,6 +108,7 @@ public final class BattleBox1920Plugin extends JavaPlugin {
                 scheduler,
                 this::getBattleBoxConfig
         );
+        this.setupSessionManager.setWorldImportManager(worldImportManager);
 
         this.customItemRegistry = new CustomItemRegistry(this);
         this.customItemFactory = new CustomItemFactory(customItemRegistry);
@@ -192,6 +202,7 @@ public final class BattleBox1920Plugin extends JavaPlugin {
                         new BattleBoxCommand(
                                 this,
                                 arenaManager,
+                                worldImportManager,
                                 setupSessionManager,
                                 customItemRegistry,
                                 customItemFactory,
@@ -319,6 +330,13 @@ public final class BattleBox1920Plugin extends JavaPlugin {
             throw new IllegalStateException("ArenaManager accessed before plugin enable.");
         }
         return arenaManager;
+    }
+
+    public @NotNull WorldImportManager getWorldImportManager() {
+        if (worldImportManager == null) {
+            throw new IllegalStateException("WorldImportManager accessed before plugin enable.");
+        }
+        return worldImportManager;
     }
 
     public @NotNull ArenaResetStrategy getArenaResetStrategy() {

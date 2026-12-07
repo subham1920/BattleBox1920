@@ -12,6 +12,7 @@ import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
 import io.github.subham1920.battlebox1920.arena.ArenaManager;
 import io.github.subham1920.battlebox1920.arena.ArenaValidationResult;
 import io.github.subham1920.battlebox1920.arena.TeamColor;
+import io.github.subham1920.battlebox1920.arena.world.WorldImportManager;
 import io.github.subham1920.battlebox1920.config.GameModeType;
 import io.github.subham1920.battlebox1920.game.BattleBoxMatch;
 import io.github.subham1920.battlebox1920.game.MatchManager;
@@ -55,6 +56,7 @@ public final class BattleBoxCommand {
 
     private final BattleBox1920Plugin plugin;
     private final ArenaManager arenaManager;
+    private final WorldImportManager worldImportManager;
     private final SetupSessionManager setupManager;
     private final CustomItemRegistry itemRegistry;
     private final CustomItemFactory itemFactory;
@@ -65,6 +67,7 @@ public final class BattleBoxCommand {
     public BattleBoxCommand(
             @NotNull BattleBox1920Plugin plugin,
             @NotNull ArenaManager arenaManager,
+            @NotNull WorldImportManager worldImportManager,
             @NotNull SetupSessionManager setupManager,
             @NotNull CustomItemRegistry itemRegistry,
             @NotNull CustomItemFactory itemFactory,
@@ -74,6 +77,7 @@ public final class BattleBoxCommand {
     ) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.arenaManager = Objects.requireNonNull(arenaManager, "arenaManager");
+        this.worldImportManager = Objects.requireNonNull(worldImportManager, "worldImportManager");
         this.setupManager = Objects.requireNonNull(setupManager, "setupManager");
         this.itemRegistry = Objects.requireNonNull(itemRegistry, "itemRegistry");
         this.itemFactory = Objects.requireNonNull(itemFactory, "itemFactory");
@@ -310,6 +314,21 @@ public final class BattleBoxCommand {
                         .then(Commands.argument("arenaId", StringArgumentType.word())
                                 .suggests(this::suggestAllArenaIds)
                                 .executes(ctx -> stopArenaMatch(ctx.getSource().getSender(), StringArgumentType.getString(ctx, "arenaId")))))
+                .then(Commands.literal("import")
+                        .requires(source -> source.getSender().hasPermission(ADMIN_PERMISSION))
+                        .then(Commands.argument("worldFolder", StringArgumentType.word())
+                                .suggests(this::suggestImportableWorlds)
+                                .executes(ctx -> importWorldCommand(
+                                        ctx.getSource().getSender(),
+                                        StringArgumentType.getString(ctx, "worldFolder"),
+                                        null
+                                ))
+                                .then(Commands.argument("arenaId", StringArgumentType.word())
+                                        .executes(ctx -> importWorldCommand(
+                                                ctx.getSource().getSender(),
+                                                StringArgumentType.getString(ctx, "worldFolder"),
+                                                StringArgumentType.getString(ctx, "arenaId")
+                                        )))))
                 .then(Commands.literal("giveitem")
                         .requires(source -> source.getSender().hasPermission(ADMIN_PERMISSION))
                         .then(Commands.argument("itemId", StringArgumentType.word())
@@ -634,6 +653,42 @@ public final class BattleBoxCommand {
                     Placeholder.unparsed("id", arenaId));
         }
         return Command.SINGLE_SUCCESS;
+    }
+
+    private int importWorldCommand(
+            @NotNull CommandSender sender,
+            @NotNull String worldFolder,
+            @org.jetbrains.annotations.Nullable String arenaId
+    ) {
+        Player player = requirePlayer(sender);
+        if (player == null) {
+            return Command.SINGLE_SUCCESS;
+        }
+        if (matchManager.isInMatch(player.getUniqueId())) {
+            SetupMessages.send(player, "<red>Leave your active Battle Box match first (<white>/bb leave</white>).</red>");
+            return Command.SINGLE_SUCCESS;
+        }
+        worldImportManager.importAndEnterSetup(
+                player,
+                worldFolder,
+                arenaId,
+                setupManager,
+                plugin.getFoliaScheduler()
+        );
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private @NotNull CompletableFuture<Suggestions> suggestImportableWorlds(
+            @NotNull CommandContext<CommandSourceStack> ctx,
+            @NotNull SuggestionsBuilder builder
+    ) {
+        String remaining = builder.getRemainingLowerCase();
+        for (WorldImportManager.ImportableWorld world : worldImportManager.discoverImportableWorlds()) {
+            if (world.name().toLowerCase(Locale.ROOT).startsWith(remaining)) {
+                builder.suggest(world.name());
+            }
+        }
+        return builder.buildFuture();
     }
 
     private @NotNull CompletableFuture<Suggestions> suggestAllArenaIds(

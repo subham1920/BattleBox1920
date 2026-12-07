@@ -61,6 +61,7 @@ public final class ArenaRepository {
         }
         String displayName = yaml.getString("display-name", id);
         String worldName = yaml.getString("world", "world");
+        boolean wholeWorld = yaml.getBoolean("whole-world", false);
         boolean enabled = yaml.getBoolean("enabled", false);
         GameModeType gameMode = parseEnum(yaml.getString("game-mode"), GameModeType.ROUND_ROBIN_4X4);
         CenterMaterialType centerMaterial = parseEnum(yaml.getString("center-material"), CenterMaterialType.CONCRETE);
@@ -91,6 +92,7 @@ public final class ArenaRepository {
                 id,
                 displayName,
                 worldName,
+                wholeWorld,
                 enabled,
                 gameMode,
                 centerMaterial,
@@ -116,6 +118,7 @@ public final class ArenaRepository {
         yaml.set("id", safeId);
         yaml.set("display-name", arena.displayName());
         yaml.set("world", arena.worldName());
+        yaml.set("whole-world", arena.wholeWorld());
         yaml.set("enabled", arena.enabled());
         yaml.set("game-mode", arena.gameMode().name());
         yaml.set("center-material", arena.centerMaterial().name());

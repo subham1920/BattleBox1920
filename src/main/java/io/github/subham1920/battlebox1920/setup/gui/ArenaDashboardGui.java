@@ -3,6 +3,7 @@ package io.github.subham1920.battlebox1920.setup.gui;
 import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
 import io.github.subham1920.battlebox1920.arena.ArenaManager;
 import io.github.subham1920.battlebox1920.arena.ArenaValidationResult;
+import io.github.subham1920.battlebox1920.arena.world.WorldImportManager;
 import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.setup.ArenaSettingsDialog;
@@ -32,6 +33,7 @@ import java.util.function.Supplier;
 public final class ArenaDashboardGui implements SetupMenuHolder {
 
     private static final int SIZE = 54;
+    private static final int IMPORT_SLOT = 48;
     private static final int CREATE_SLOT = 49;
     private static final int CLOSE_SLOT = 53;
 
@@ -77,6 +79,16 @@ public final class ArenaDashboardGui implements SetupMenuHolder {
         int slot = event.getRawSlot();
         if (slot == CLOSE_SLOT) {
             player.closeInventory();
+            return;
+        }
+        if (slot == IMPORT_SLOT) {
+            WorldImportManager importManager = setupManager.worldImportManager();
+            if (importManager == null) {
+                player.closeInventory();
+                SetupMessages.send(player, "<red>World importer is unavailable.</red>");
+                return;
+            }
+            WorldImportGui.open(player, importManager, arenaManager, setupManager, scheduler, configSupplier);
             return;
         }
         if (slot == CREATE_SLOT) {
@@ -148,6 +160,14 @@ public final class ArenaDashboardGui implements SetupMenuHolder {
             slotToArenaId.put(i, arena.id());
         }
 
+        inventory.setItem(IMPORT_SLOT, createItem(
+                Material.GRASS_BLOCK,
+                "<aqua><bold>Import World</bold></aqua>",
+                List.of(
+                        "<gray>Browse and import existing map worlds</gray>",
+                        "<gray>as whole-world Battle Box arenas.</gray>"
+                )
+        ));
         inventory.setItem(CREATE_SLOT, createItem(
                 Material.NETHER_STAR,
                 "<green><bold>+ Create New Arena</bold></green>",

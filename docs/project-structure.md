@@ -37,11 +37,14 @@ BattleBox1920/
 │   │   │   │   ├── SpawnPoint.java
 │   │   │   │   ├── TeamArenaData.java
 │   │   │   │   ├── TeamColor.java
-│   │   │   │   └── reset/
-│   │   │   │       ├── ArenaResetStrategy.java
-│   │   │   │       ├── ArenaResetStrategyFactory.java
-│   │   │   │       ├── InPlaceArenaResetStrategy.java
-│   │   │   │       └── SlimeArenaResetStrategy.java
+│   │   │   │   ├── reset/
+│   │   │   │   │   ├── ArenaResetStrategy.java
+│   │   │   │   │   ├── ArenaResetStrategyFactory.java
+│   │   │   │   │   ├── InPlaceArenaResetStrategy.java
+│   │   │   │   │   └── SlimeArenaResetStrategy.java
+│   │   │   │   └── world/
+│   │   │   │       ├── VoidChunkGenerator.java  # Empty chunk generator for imported maps
+│   │   │   │       └── WorldImportManager.java  # Discovery, import & startup arena world loading
 │   │   │   ├── command/
 │   │   │   │   └── BattleBoxCommand.java  # Brigadier /bb (/battlebox) admin command
 │   │   │   ├── config/
@@ -107,7 +110,8 @@ BattleBox1920/
 │   │   │   │       ├── ArenaDashboardGui.java
 │   │   │   │       ├── DeleteConfirmGui.java
 │   │   │   │       ├── SetupGuiListener.java
-│   │   │   │       └── SetupMenuHolder.java
+│   │   │   │       ├── SetupMenuHolder.java
+│   │   │   │       └── WorldImportGui.java      # Import discoverable worlds & whole-world arenas
 │   │   │   ├── storage/
 │   │   │   │   ├── LeaderboardCache.java  # TTL cache for top-N & player ranks
 │   │   │   │   ├── LeaderboardEntry.java
@@ -128,6 +132,7 @@ BattleBox1920/
 │   │   │       ├── SignListener.java         # Lobby join sign placement/click/break listener
 │   │   │       ├── SignManager.java          # signs.yml repository & Folia-safe sign updater
 │   │   │       ├── SpectatorTeleporterGui.java # Alive-player spectator head selector
+│   │   │       ├── TeamSelectorGui.java     # Waiting/starting team picker GUI
 │   │   │       └── UiPlaceholderResolver.java # Pure scoreboard/tab placeholder engine
 │   │   └── resources/
 │   │   │       ├── config.yml                 # Default configuration
@@ -140,7 +145,9 @@ BattleBox1920/
 │           ├── api/event/BattleBoxEventsTest.java
 │           ├── arena/
 │           │   ├── ArenaDefinitionTest.java
-│           │   └── ArenaRepositoryTest.java
+│           │   ├── ArenaRepositoryTest.java
+│           │   └── world/
+│           │       └── WorldImportManagerTest.java
 │           ├── config/
 │           │   ├── ConfigLoaderTest.java
 │           │   └── ScoreboardAndTabConfigTest.java

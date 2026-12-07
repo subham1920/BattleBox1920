@@ -15,15 +15,20 @@ public interface ArenaResetStrategy {
 ```
 
 ### Implementations & Factory
-- `InPlaceArenaResetStrategy` (`IN_PLACE`): Captures `BlockData` snapshots for center and gate regions, records runtime block changes, restores blocks, and removes `Item`/`Projectile` entities inside `arenaBounds` strictly via `FoliaScheduler#runAtChunk` on the owning region thread.
+- `InPlaceArenaResetStrategy` (`IN_PLACE`): Captures `BlockData` snapshots for center and gate regions, records runtime block changes, restores blocks, and removes `Item`/`Projectile` entities inside `arenaBounds` (or across loaded chunks in the arena world when `wholeWorld == true` without scanning the entire world's blocks) strictly via `FoliaScheduler#runAtChunk` on the owning region thread.
 - `SlimeArenaResetStrategy` (`SLIME`): Optional runtime-detected adapter checking `com.infernalsuite.asp.api.AdvancedSlimePaperAPI` without build-time snapshot dependencies; logs a clear warning and falls back to `InPlaceArenaResetStrategy` when absent.
 - `ArenaResetStrategyFactory`: Instantiates the active strategy from `config.yml`'s `arena-reset.strategy`.
+
+### World Import (`io.github.subham1920.battlebox1920.arena.world`)
+- `VoidChunkGenerator`: Empty `ChunkGenerator` preventing vanilla terrain generation around imported map worlds.
+- `WorldImportManager`: Discovers valid Minecraft world folders (`level.dat`) in `Bukkit.getWorldContainer()` and `plugins/BattleBox1920/worlds/`, strips stale `uid.dat`/`session.lock` locks, copies plugin-staged worlds, loads them cleanly on Paper/Purpur (with a pre-load guard on Folia), configures minigame rules/gamerules (`DO_DAYLIGHT_CYCLE`, `DO_WEATHER_CYCLE`, `DO_MOB_SPAWNING`, `DO_FIRE_TICK`, `ANNOUNCE_ADVANCEMENTS`, `KEEP_INVENTORY`, `autoSave = false`), and initializes whole-world `ArenaDefinition` drafts.
 
 ### Arena YAML Schema (`plugins/BattleBox1920/arenas/<id>.yml`)
 ```yaml
 id: example_arena
 display-name: Example Arena
 world: world
+whole-world: false # true when imported or configured as a whole-world arena (arena-bounds optional)
 enabled: true
 game-mode: ROUND_ROBIN_4X4 # or STANDALONE_4V4
 center-material: CONCRETE  # or WOOL

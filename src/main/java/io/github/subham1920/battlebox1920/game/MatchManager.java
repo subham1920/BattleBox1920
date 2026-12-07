@@ -308,10 +308,7 @@ public final class MatchManager implements CombatContext {
         String worldName = location.getWorld().getName();
         for (BattleBoxMatch match : matchesByArena.values()) {
             ArenaDefinition arena = match.arena();
-            if (!arena.worldName().equals(worldName)) {
-                continue;
-            }
-            if (arena.arenaBounds() == null || arena.arenaBounds().contains(location)) {
+            if (arena.containsLocation(location)) {
                 return arena.id();
             }
         }

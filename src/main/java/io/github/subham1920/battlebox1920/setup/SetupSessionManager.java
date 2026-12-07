@@ -8,8 +8,10 @@ import io.github.subham1920.battlebox1920.arena.CuboidRegion;
 import io.github.subham1920.battlebox1920.arena.SpawnPoint;
 import io.github.subham1920.battlebox1920.arena.TeamArenaData;
 import io.github.subham1920.battlebox1920.arena.TeamColor;
+import io.github.subham1920.battlebox1920.arena.world.WorldImportManager;
 import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
+import io.github.subham1920.battlebox1920.core.PlatformSupport;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Bukkit;
@@ -18,6 +20,7 @@ import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -56,6 +59,7 @@ public final class SetupSessionManager {
     private volatile Predicate<UUID> inMatchCheck = uuid -> false;
     private volatile Predicate<String> arenaBusyCheck = arenaId -> false;
     private volatile BiConsumer<Player, String> quickTestCallback = (p, arenaId) -> { };
+    private volatile @Nullable WorldImportManager worldImportManager;
 
     public SetupSessionManager(
             @NotNull Plugin plugin,
@@ -84,6 +88,14 @@ public final class SetupSessionManager {
 
     public void launchQuickTest(@NotNull Player player, @NotNull String arenaId) {
         quickTestCallback.accept(player, arenaId);
+    }
+
+    public void setWorldImportManager(@NotNull WorldImportManager worldImportManager) {
+        this.worldImportManager = Objects.requireNonNull(worldImportManager, "worldImportManager");
+    }
+
+    public @Nullable WorldImportManager worldImportManager() {
+        return worldImportManager;
     }
 
     public boolean canEnterSetup(@NotNull Player player, @NotNull ArenaDefinition arena) {
@@ -186,6 +198,7 @@ public final class SetupSessionManager {
         try {
             ArenaDefinition saved = arenaManager.save(session.workingArena());
             session.setWorkingArena(saved);
+            saveWholeWorldIfNeeded(saved);
             printValidationSummary(player, saved);
             return true;
         } catch (IOException ex) {
@@ -206,6 +219,7 @@ public final class SetupSessionManager {
         if (saveBeforeExit) {
             try {
                 ArenaDefinition saved = arenaManager.save(session.workingArena());
+                saveWholeWorldIfNeeded(saved);
                 printValidationSummary(player, saved);
             } catch (IOException ex) {
                 SetupMessages.send(player, "<red>Failed to save arena: <err></red>",
@@ -257,6 +271,16 @@ public final class SetupSessionManager {
 
     public @NotNull Supplier<BattleBoxConfig> configSupplier() {
         return configSupplier;
+    }
+
+    private static void saveWholeWorldIfNeeded(@NotNull ArenaDefinition arena) {
+        if (!arena.wholeWorld() || PlatformSupport.isFolia()) {
+            return;
+        }
+        World world = Bukkit.getWorld(arena.worldName());
+        if (world != null) {
+            world.save();
+        }
     }
 
     private void giveTools(@NotNull Player player, @NotNull SetupSession session) {

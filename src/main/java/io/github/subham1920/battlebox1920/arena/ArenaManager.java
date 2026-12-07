@@ -66,6 +66,7 @@ public final class ArenaManager {
                 safeId,
                 arena.displayName(),
                 arena.worldName(),
+                arena.wholeWorld(),
                 arena.enabled(),
                 arena.gameMode(),
                 arena.centerMaterial(),

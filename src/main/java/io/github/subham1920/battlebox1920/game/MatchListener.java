@@ -188,8 +188,7 @@ public final class MatchListener implements Listener {
         }
 
         if (block.getType() == Material.COBWEB
-                && arena.arenaBounds() != null
-                && arena.arenaBounds().contains(pos)) {
+                && arena.containsBlock(block.getWorld().getName(), pos)) {
             resetStrategy.recordBlockChange(block.getLocation(), block.getBlockData());
             event.setDropItems(false);
             return;
@@ -234,8 +233,7 @@ public final class MatchListener implements Listener {
         }
 
         if (placed.getType() == Material.COBWEB
-                && arena.arenaBounds() != null
-                && arena.arenaBounds().contains(pos)) {
+                && arena.containsBlock(placed.getWorld().getName(), pos)) {
             resetStrategy.recordBlockChange(placed.getLocation(), event.getBlockReplacedState().getBlockData());
             return;
         }
