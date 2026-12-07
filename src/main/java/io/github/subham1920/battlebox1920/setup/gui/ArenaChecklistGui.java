@@ -7,6 +7,7 @@ import io.github.subham1920.battlebox1920.arena.SpawnPoint;
 import io.github.subham1920.battlebox1920.arena.TeamArenaData;
 import io.github.subham1920.battlebox1920.arena.TeamColor;
 import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
+import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.setup.ArenaSettingsDialog;
 import io.github.subham1920.battlebox1920.setup.SetupMessages;
@@ -115,13 +116,16 @@ public final class ArenaChecklistGui implements SetupMenuHolder {
             }
             player.closeInventory();
             Location target = tp.toLocation(world);
-            player.teleportAsync(target).thenAccept(success -> {
-                if (success) {
-                    scheduler.runForEntity(player,
-                            () -> SetupMessages.send(player, "<green>Teleported to spawn point.</green>"),
-                            null);
-                }
-            });
+            ErrorLogger.global().handleFuture(
+                    player.teleportAsync(target).thenAccept(success -> {
+                        if (success) {
+                            scheduler.runForEntity(player,
+                                    () -> SetupMessages.send(player, "<green>Teleported to spawn point.</green>"),
+                                    null);
+                        }
+                    }),
+                    "teleporting to arena spawn in checklist"
+            );
             return;
         }
 
@@ -162,8 +166,12 @@ public final class ArenaChecklistGui implements SetupMenuHolder {
                     Placeholder.unparsed("id", saved.id()));
             open(player, saved, arenaManager, setupManager, scheduler, configSupplier);
         } catch (IOException ex) {
-            SetupMessages.send(player, "<red>Failed to save arena state: <err></red>",
-                    Placeholder.unparsed("err", ex.getMessage() != null ? ex.getMessage() : "IO error"));
+            ErrorLogger.global().logAndNotify(
+                    player,
+                    "toggling arena enabled state for " + arena.id(),
+                    "Failed to save arena state.",
+                    ex
+            );
         }
     }
 
@@ -181,9 +189,12 @@ public final class ArenaChecklistGui implements SetupMenuHolder {
             player.closeInventory();
             setupManager.launchQuickTest(player, saved.id());
         } catch (IOException ex) {
-            SetupMessages.send(player, "<red>Failed to save arena <yellow><id></yellow>: <err></red>",
-                    Placeholder.unparsed("id", arena.id()),
-                    Placeholder.unparsed("err", ex.getMessage() != null ? ex.getMessage() : "IO error"));
+            ErrorLogger.global().logAndNotify(
+                    player,
+                    "saving and testing arena " + arena.id(),
+                    "Failed to save arena " + arena.id() + ".",
+                    ex
+            );
         }
     }
 

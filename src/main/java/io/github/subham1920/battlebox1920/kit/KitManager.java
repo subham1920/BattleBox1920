@@ -1,5 +1,6 @@
 package io.github.subham1920.battlebox1920.kit;
 
+import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -40,9 +41,8 @@ public final class KitManager {
         try (InputStream defaultStream = defaultStreamSupplier.get()) {
             this.loaded = repository.loadFromFile(kitsFile, defaultStream);
         } catch (Exception ex) {
-            if (logger != null) {
-                logger.warning("Failed to reload kits.yml: " + ex.getMessage());
-            }
+            (logger != null ? new ErrorLogger(logger) : ErrorLogger.global())
+                    .log("reloading kits.yml", ex);
         }
         if (logger != null) {
             logger.info("Loaded " + loaded.kits().size() + " kit(s) from kits.yml.");

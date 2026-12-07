@@ -6,6 +6,7 @@ import io.github.subham1920.battlebox1920.arena.CuboidRegion;
 import io.github.subham1920.battlebox1920.arena.TeamColor;
 import io.github.subham1920.battlebox1920.arena.reset.ArenaResetStrategy;
 import io.github.subham1920.battlebox1920.config.CenterMaterialType;
+import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.setup.SetupMessages;
 import io.github.subham1920.battlebox1920.ui.ArenaSelectorGui;
@@ -408,11 +409,20 @@ public final class MatchListener implements Listener {
             @NotNull BattleBoxMatch match,
             @NotNull MatchHotbarItemType type
     ) {
-        switch (type) {
-            case CHOOSE_TEAM -> TeamSelectorGui.open(player, match);
-            case SELECT_KIT -> match.openKitSelector(player);
-            case SPECTATE_PLAYER -> SpectatorTeleporterGui.open(player, match, scheduler);
-            case LEAVE_MATCH -> matchManager.leaveMatch(player);
+        try {
+            switch (type) {
+                case CHOOSE_TEAM -> TeamSelectorGui.open(player, match);
+                case SELECT_KIT -> match.openKitSelector(player);
+                case SPECTATE_PLAYER -> SpectatorTeleporterGui.open(player, match, scheduler);
+                case LEAVE_MATCH -> matchManager.leaveMatch(player);
+            }
+        } catch (Throwable t) {
+            ErrorLogger.global().logAndNotify(
+                    player,
+                    "handling match hotbar item " + type.name(),
+                    "An unexpected error occurred handling that item.",
+                    t
+            );
         }
     }
 

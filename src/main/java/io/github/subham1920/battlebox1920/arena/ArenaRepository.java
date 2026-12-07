@@ -2,6 +2,7 @@ package io.github.subham1920.battlebox1920.arena;
 
 import io.github.subham1920.battlebox1920.config.CenterMaterialType;
 import io.github.subham1920.battlebox1920.config.GameModeType;
+import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.jetbrains.annotations.NotNull;
@@ -36,19 +37,29 @@ public final class ArenaRepository {
         if (!Files.exists(arenasDirectory)) {
             return List.of();
         }
+        ErrorLogger errLog = errorLogger();
         try (Stream<Path> stream = Files.list(arenasDirectory)) {
             return stream
                     .filter(path -> Files.isRegularFile(path) && path.getFileName().toString().endsWith(".yml"))
                     .sorted()
-                    .map(this::loadFile)
+                    .map(file -> {
+                        try {
+                            return loadFile(file);
+                        } catch (Exception ex) {
+                            errLog.log("loading arena file " + file, ex);
+                            return null;
+                        }
+                    })
                     .filter(Objects::nonNull)
                     .toList();
         } catch (IOException ex) {
-            if (logger != null) {
-                logger.log(Level.SEVERE, "Failed to list arenas directory: " + arenasDirectory, ex);
-            }
+            errLog.log("listing arenas directory " + arenasDirectory, ex);
             return List.of();
         }
+    }
+
+    private @NotNull ErrorLogger errorLogger() {
+        return logger != null ? new ErrorLogger(logger) : ErrorLogger.global();
     }
 
     public @Nullable ArenaDefinition loadFile(@NotNull Path file) {

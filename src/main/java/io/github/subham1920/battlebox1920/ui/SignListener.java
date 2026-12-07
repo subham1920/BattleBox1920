@@ -3,6 +3,7 @@ package io.github.subham1920.battlebox1920.ui;
 import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
 import io.github.subham1920.battlebox1920.arena.ArenaManager;
 import io.github.subham1920.battlebox1920.command.BattleBoxCommand;
+import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.game.BattleBoxMatch;
 import io.github.subham1920.battlebox1920.game.MatchManager;
@@ -74,9 +75,18 @@ public final class SignListener implements Listener {
         BattleBoxMatch match = matchManager.matchForArena(arena.id()).orElse(null);
         int teamSize = Math.max(1, matchManager.configSupplier().get().rules().teamSize());
         scheduler.runAtLocation(block.getLocation(), () -> {
-            signManager.bindSign(block.getLocation(), arena, match, teamSize);
-            SetupMessages.send(player, "<green>Bound lobby join sign to arena <yellow><id></yellow>.</green>",
-                    Placeholder.unparsed("id", arena.id()));
+            try {
+                signManager.bindSign(block.getLocation(), arena, match, teamSize);
+                SetupMessages.send(player, "<green>Bound lobby join sign to arena <yellow><id></yellow>.</green>",
+                        Placeholder.unparsed("id", arena.id()));
+            } catch (Throwable t) {
+                ErrorLogger.global().logAndNotify(
+                        player,
+                        "binding join sign for arena " + arena.id(),
+                        "Failed to bind Battle Box join sign.",
+                        t
+                );
+            }
         });
     }
 
@@ -112,6 +122,15 @@ public final class SignListener implements Listener {
             return;
         }
         event.setCancelled(true);
-        matchManager.joinArena(event.getPlayer(), arenaId);
+        try {
+            matchManager.joinArena(event.getPlayer(), arenaId);
+        } catch (Throwable t) {
+            ErrorLogger.global().logAndNotify(
+                    event.getPlayer(),
+                    "joining arena via lobby sign " + arenaId,
+                    "Failed to join arena " + arenaId + ".",
+                    t
+            );
+        }
     }
 }

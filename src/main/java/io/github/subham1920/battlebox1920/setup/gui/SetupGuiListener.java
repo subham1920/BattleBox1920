@@ -1,5 +1,6 @@
 package io.github.subham1920.battlebox1920.setup.gui;
 
+import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -22,7 +23,16 @@ public final class SetupGuiListener implements Listener {
             return;
         }
         if (event.getWhoClicked() instanceof Player player) {
-            holder.handleClick(event, player);
+            try {
+                holder.handleClick(event, player);
+            } catch (Throwable t) {
+                ErrorLogger.global().logAndNotify(
+                        player,
+                        "handling setup GUI click in " + holder.getClass().getSimpleName(),
+                        "An unexpected error occurred in the setup menu.",
+                        t
+                );
+            }
         }
     }
 

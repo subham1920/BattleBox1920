@@ -1,6 +1,7 @@
 package io.github.subham1920.battlebox1920.arena.reset;
 
 import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
+import io.github.subham1920.battlebox1920.config.CenterMaterialType;
 import org.bukkit.Location;
 import org.bukkit.block.data.BlockData;
 import org.jetbrains.annotations.NotNull;
@@ -31,4 +32,14 @@ public interface ArenaResetStrategy {
      * Restores the arena to its baseline state and clears round entities (dropped items, projectiles) inside bounds.
      */
     @NotNull CompletableFuture<Void> resetArena(@NotNull ArenaDefinition arena);
+
+    /**
+     * Fills the 3x3 capture center with the neutral breakable block corresponding to {@code centerMaterial}.
+     */
+    default @NotNull CompletableFuture<Void> fillCenterNeutral(
+            @NotNull ArenaDefinition arena,
+            @NotNull CenterMaterialType centerMaterial
+    ) {
+        return CompletableFuture.completedFuture(null);
+    }
 }

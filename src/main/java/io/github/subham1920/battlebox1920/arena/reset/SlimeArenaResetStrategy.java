@@ -1,6 +1,7 @@
 package io.github.subham1920.battlebox1920.arena.reset;
 
 import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
+import io.github.subham1920.battlebox1920.config.CenterMaterialType;
 import org.bukkit.Location;
 import org.bukkit.block.data.BlockData;
 import org.jetbrains.annotations.NotNull;
@@ -54,6 +55,14 @@ public final class SlimeArenaResetStrategy implements ArenaResetStrategy {
     @Override
     public @NotNull CompletableFuture<Void> resetArena(@NotNull ArenaDefinition arena) {
         return fallback.resetArena(arena);
+    }
+
+    @Override
+    public @NotNull CompletableFuture<Void> fillCenterNeutral(
+            @NotNull ArenaDefinition arena,
+            @NotNull CenterMaterialType centerMaterial
+    ) {
+        return fallback.fillCenterNeutral(arena, centerMaterial);
     }
 
     public boolean isAspDetected() {

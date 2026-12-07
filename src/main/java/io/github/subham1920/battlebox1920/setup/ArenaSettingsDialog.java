@@ -6,6 +6,7 @@ import io.github.subham1920.battlebox1920.arena.ArenaRepository;
 import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
 import io.github.subham1920.battlebox1920.config.CenterMaterialType;
 import io.github.subham1920.battlebox1920.config.GameModeType;
+import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.setup.gui.ArenaChecklistGui;
 import io.papermc.paper.dialog.Dialog;
@@ -100,8 +101,12 @@ public final class ArenaSettingsDialog {
                                 Placeholder.unparsed("id", saved.id()));
                         scheduler.runForEntity(viewer, () -> setupManager.enterSetup(viewer, saved), null);
                     } catch (IOException ex) {
-                        SetupMessages.send(viewer, "<red>Failed to save arena: <err></red>",
-                                Placeholder.unparsed("err", ex.getMessage() != null ? ex.getMessage() : "IO error"));
+                        ErrorLogger.global().logAndNotify(
+                                viewer,
+                                "creating arena " + draft.id(),
+                                "Failed to save arena.",
+                                ex
+                        );
                     }
                 }
         );
@@ -168,8 +173,12 @@ public final class ArenaSettingsDialog {
                                 viewer, saved, arenaManager, setupManager, scheduler, configSupplier
                         ), null);
                     } catch (IOException ex) {
-                        SetupMessages.send(viewer, "<red>Failed to save arena: <err></red>",
-                                Placeholder.unparsed("err", ex.getMessage() != null ? ex.getMessage() : "IO error"));
+                        ErrorLogger.global().logAndNotify(
+                                viewer,
+                                "updating arena settings for " + updated.id(),
+                                "Failed to save arena.",
+                                ex
+                        );
                     }
                 }
         );

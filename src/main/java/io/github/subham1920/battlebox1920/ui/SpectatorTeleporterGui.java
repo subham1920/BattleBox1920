@@ -1,5 +1,6 @@
 package io.github.subham1920.battlebox1920.ui;
 
+import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.game.BattleBoxMatch;
 import io.github.subham1920.battlebox1920.game.MatchPlayerState;
@@ -70,14 +71,17 @@ public final class SpectatorTeleporterGui implements InventoryHolder {
             SetupMessages.send(spectator, "<red>That player is no longer online.</red>");
             return;
         }
-        spectator.teleportAsync(target.getLocation()).thenAccept(ok -> {
-            if (ok) {
-                scheduler.runForEntity(spectator, () ->
-                                SetupMessages.send(spectator, "<gray>Teleported to <yellow><player></yellow>.</gray>",
-                                        Placeholder.unparsed("player", target.getName())),
-                        null);
-            }
-        });
+        ErrorLogger.global().handleFuture(
+                spectator.teleportAsync(target.getLocation()).thenAccept(ok -> {
+                    if (ok) {
+                        scheduler.runForEntity(spectator, () ->
+                                        SetupMessages.send(spectator, "<gray>Teleported to <yellow><player></yellow>.</gray>",
+                                                Placeholder.unparsed("player", target.getName())),
+                                null);
+                    }
+                }),
+                "teleporting spectator to " + target.getName()
+        );
     }
 
     private void populate(@NotNull BattleBoxMatch match) {

@@ -4,6 +4,7 @@ import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
 import io.github.subham1920.battlebox1920.arena.ArenaManager;
 import io.github.subham1920.battlebox1920.arena.ArenaRepository;
 import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
+import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.core.PlatformSupport;
 import io.github.subham1920.battlebox1920.setup.SetupMessages;
@@ -12,6 +13,8 @@ import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Bukkit;
 import org.bukkit.Difficulty;
 import org.bukkit.GameRule;
+import org.bukkit.GameRules;
+import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.WorldCreator;
 import org.bukkit.entity.Player;
@@ -20,6 +23,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -120,9 +124,7 @@ public final class WorldImportManager {
         try {
             Files.createDirectories(pluginWorldsDir);
         } catch (IOException ex) {
-            if (logger != null) {
-                logger.warning("Failed to create worlds directory: " + ex.getMessage());
-            }
+            errorLogger().log("creating plugin worlds directory " + pluginWorldsDir, ex);
         }
     }
 
@@ -172,11 +174,18 @@ public final class WorldImportManager {
 
         World world = Bukkit.getServer() != null ? Bukkit.getWorld(worldName) : null;
         if (world == null) {
+            if (Bukkit.getServer() != null && !PlatformSupport.isFolia() && !Bukkit.isPrimaryThread()) {
+                IllegalStateException threadEx = new IllegalStateException(
+                        "World import for '" + worldName + "' must execute on the server main thread.");
+                errorLogger().log("/bb import main-thread assertion for " + worldName, threadEx);
+                return new ImportResult(false, "World import must run on the main server thread.", null);
+            }
             boolean readyOnDisk;
             try {
                 readyOnDisk = prepareWorldFiles(worldName);
             } catch (IOException ex) {
-                return new ImportResult(false, "Failed to prepare world files: " + ex.getMessage(), null);
+                errorLogger().log("preparing world files for '" + worldName + "'", ex);
+                return new ImportResult(false, "Failed to prepare world files for '" + worldName + "'. Check console for details.", null);
             }
 
             if (PlatformSupport.isFolia()) {
@@ -195,15 +204,41 @@ public final class WorldImportManager {
                 );
             }
 
-            world = new WorldCreator(worldName)
-                    .generator(new VoidChunkGenerator())
-                    .createWorld();
+            Path serverTarget = serverWorldsDir.resolve(worldName).normalize();
+            try {
+                validateGzipLevelDat(serverTarget.resolve("level.dat"));
+            } catch (IOException ex) {
+                errorLogger().log("validating level.dat for world '" + worldName + "'", ex);
+                return new ImportResult(
+                        false,
+                        "World '" + worldName + "' has an invalid or non-GZIP level.dat (" + ex.getMessage() + "). Check console for details.",
+                        null
+                );
+            }
+
+            if (Bukkit.getServer() == null) {
+                return new ImportResult(false, "Bukkit server is not available to load world '" + worldName + "'.", null);
+            }
+            try {
+                world = new WorldCreator(worldName)
+                        .generator(new VoidChunkGenerator())
+                        .createWorld();
+            } catch (Throwable t) {
+                errorLogger().log("loading world '" + worldName + "' via WorldCreator", t);
+                return new ImportResult(
+                        false,
+                        "Paper failed to load world '" + worldName + "' (" + describeThrowable(t) + "). Check server console for full stack trace.",
+                        null
+                );
+            }
             if (world == null) {
-                return new ImportResult(false, "Paper failed to load world '" + worldName + "'. Check server logs.", null);
+                IllegalStateException nullEx = new IllegalStateException("WorldCreator returned null for '" + worldName + "'.");
+                errorLogger().log("loading world '" + worldName + "'", nullEx);
+                return new ImportResult(false, "Paper failed to load world '" + worldName + "'. Check server console.", null);
             }
         }
 
-        applyMinigameSettings(world);
+        applyMinigameSettings(world, errorLogger());
 
         BattleBoxConfig cfg = configSupplier.get();
         ArenaDefinition draft = ArenaDefinition.createDraft(
@@ -222,7 +257,8 @@ public final class WorldImportManager {
             ArenaDefinition saved = arenaManager.save(draft);
             return new ImportResult(true, "Imported whole-world arena '" + saved.id() + "' from world '" + world.getName() + "'.", saved);
         } catch (IOException ex) {
-            return new ImportResult(false, "Failed to save arena '" + arenaId + "': " + ex.getMessage(), null);
+            errorLogger().log("saving imported arena '" + arenaId + "'", ex);
+            return new ImportResult(false, "Failed to save arena '" + arenaId + "'. Check server console for details.", null);
         }
     }
 
@@ -233,6 +269,14 @@ public final class WorldImportManager {
             @NotNull SetupSessionManager setupManager,
             @NotNull FoliaScheduler scheduler
     ) {
+        if (!PlatformSupport.isFolia() && !Bukkit.isPrimaryThread()) {
+            scheduler.runGlobal(() -> {
+                if (player.isOnline()) {
+                    importAndEnterSetup(player, worldFolder, requestedArenaId, setupManager, scheduler);
+                }
+            });
+            return;
+        }
         if (setupManager.isInSetup(player)) {
             SetupMessages.send(player, "<red>Exit your current setup session (<white>/bb setup exit</white>) first.</red>");
             return;
@@ -255,7 +299,18 @@ public final class WorldImportManager {
             return;
         }
 
-        ImportResult result = importWorld(worldFolder, requestedArenaId);
+        ImportResult result;
+        try {
+            result = importWorld(worldFolder, requestedArenaId);
+        } catch (Throwable t) {
+            errorLogger().logAndNotify(
+                    player,
+                    "importing world '" + worldFolder + "'",
+                    "Failed to import world '" + worldFolder + "'.",
+                    t
+            );
+            return;
+        }
         if (!result.success() || result.arena() == null) {
             SetupMessages.send(player, "<red><msg></red>", Placeholder.unparsed("msg", result.message()));
             return;
@@ -270,8 +325,16 @@ public final class WorldImportManager {
         }
 
         SetupMessages.send(player, "<green><msg></green>", Placeholder.unparsed("msg", result.message()));
-        player.teleportAsync(world.getSpawnLocation()).thenRun(() ->
-                scheduler.runForEntity(player, () -> setupManager.enterSetup(player, arena), null)
+        Location teleportTarget = resolveSafeSpawnLocation(world);
+        errorLogger().handleFuture(
+                player.teleportAsync(teleportTarget).thenRun(() ->
+                        scheduler.runForEntity(player, () -> {
+                            if (player.isOnline()) {
+                                setupManager.enterSetup(player, arena);
+                            }
+                        }, null)
+                ),
+                "teleporting " + player.getName() + " into imported world '" + world.getName() + "'"
         );
     }
 
@@ -302,20 +365,19 @@ public final class WorldImportManager {
                 continue;
             }
             try {
+                validateGzipLevelDat(worldDir.resolve("level.dat"));
                 deleteStaleWorldLocks(worldDir);
                 World loaded = new WorldCreator(worldName)
                         .generator(new VoidChunkGenerator())
                         .createWorld();
                 if (loaded != null) {
-                    applyMinigameSettings(loaded);
+                    applyMinigameSettings(loaded, errorLogger());
                     if (logger != null) {
                         logger.info("Auto-loaded Battle Box arena world '" + worldName + "'.");
                     }
                 }
-            } catch (Exception ex) {
-                if (logger != null) {
-                    logger.warning("Failed to auto-load arena world '" + worldName + "': " + ex.getMessage());
-                }
+            } catch (Throwable t) {
+                errorLogger().log("auto-loading arena world '" + worldName + "' on startup", t);
             }
         }
     }
@@ -342,17 +404,84 @@ public final class WorldImportManager {
     }
 
     public static void applyMinigameSettings(@NotNull World world) {
+        applyMinigameSettings(world, ErrorLogger.global());
+    }
+
+    public static void applyMinigameSettings(@NotNull World world, @NotNull ErrorLogger errorLogger) {
         world.setAutoSave(false);
         world.setDifficulty(Difficulty.NORMAL);
         world.setTime(6000L);
         world.setStorm(false);
         world.setThundering(false);
-        world.setGameRule(GameRule.DO_DAYLIGHT_CYCLE, false);
-        world.setGameRule(GameRule.DO_WEATHER_CYCLE, false);
-        world.setGameRule(GameRule.DO_MOB_SPAWNING, false);
-        world.setGameRule(GameRule.DO_FIRE_TICK, false);
-        world.setGameRule(GameRule.ANNOUNCE_ADVANCEMENTS, false);
-        world.setGameRule(GameRule.KEEP_INVENTORY, true);
+        setGameRuleSafely(world, GameRules.ADVANCE_TIME, false, errorLogger);
+        setGameRuleSafely(world, GameRules.ADVANCE_WEATHER, false, errorLogger);
+        setGameRuleSafely(world, GameRules.SPAWN_MOBS, false, errorLogger);
+        setGameRuleSafely(world, GameRules.FIRE_SPREAD_RADIUS_AROUND_PLAYER, 0, errorLogger);
+        setGameRuleSafely(world, GameRules.SHOW_ADVANCEMENT_MESSAGES, false, errorLogger);
+        setGameRuleSafely(world, GameRules.KEEP_INVENTORY, true, errorLogger);
+    }
+
+    private static <T> void setGameRuleSafely(
+            @NotNull World world,
+            @Nullable GameRule<T> rule,
+            @NotNull T value,
+            @NotNull ErrorLogger errorLogger
+    ) {
+        if (rule == null) {
+            return;
+        }
+        try {
+            world.setGameRule(rule, value);
+        } catch (Throwable t) {
+            errorLogger.log("applying GameRule " + rule.getKey() + " to world '" + world.getName() + "'", t);
+        }
+    }
+
+    /**
+     * Verifies {@code level.dat} exists, is non-empty, and starts with the standard GZIP magic bytes ({@code 0x1F 0x8B}).
+     */
+    public static void validateGzipLevelDat(@NotNull Path levelDat) throws IOException {
+        if (!Files.isRegularFile(levelDat)) {
+            throw new IOException("Missing level.dat file at " + levelDat);
+        }
+        long size = Files.size(levelDat);
+        if (size < 2L) {
+            throw new IOException("level.dat is empty or truncated (" + size + " bytes)");
+        }
+        byte[] header = new byte[2];
+        try (InputStream in = Files.newInputStream(levelDat)) {
+            int read = in.readNBytes(header, 0, 2);
+            if (read < 2 || header[0] != (byte) 0x1F || header[1] != (byte) 0x8B) {
+                String hex = String.format(Locale.ROOT, "0x%02X 0x%02X", header[0] & 0xFF, header[1] & 0xFF);
+                throw new IOException("level.dat is not in GZIP format (header bytes: " + hex + ")");
+            }
+        }
+    }
+
+    private static @NotNull Location resolveSafeSpawnLocation(@NotNull World world) {
+        Location spawn = world.getSpawnLocation();
+        int bx = spawn.getBlockX();
+        int bz = spawn.getBlockZ();
+        int minY = world.getMinHeight();
+        for (int y = Math.min(world.getMaxHeight() - 2, spawn.getBlockY() + 2); y >= minY; y--) {
+            if (!world.getBlockAt(bx, y, bz).getType().isAir()) {
+                return new Location(world, bx + 0.5, y + 1.0, bz + 0.5, spawn.getYaw(), spawn.getPitch());
+            }
+        }
+        return new Location(world, 0.5, 65.0, 0.5);
+    }
+
+    private static @NotNull String describeThrowable(@NotNull Throwable throwable) {
+        Throwable root = throwable;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        String msg = root.getMessage();
+        return msg != null && !msg.isBlank() ? root.getClass().getSimpleName() + ": " + msg : root.getClass().getSimpleName();
+    }
+
+    private @NotNull ErrorLogger errorLogger() {
+        return logger != null ? new ErrorLogger(logger) : ErrorLogger.global();
     }
 
     public static boolean isValidWorldName(@Nullable String name) {
@@ -409,9 +538,7 @@ public final class WorldImportManager {
                 discovered.putIfAbsent(key, new ImportableWorld(name, source, loaded));
             });
         } catch (IOException ex) {
-            if (logger != null) {
-                logger.warning("Failed to scan world directory '" + root + "': " + ex.getMessage());
-            }
+            errorLogger().log("scanning world directory '" + root + "'", ex);
         }
     }
 

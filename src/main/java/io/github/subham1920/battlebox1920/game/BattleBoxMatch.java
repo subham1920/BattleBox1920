@@ -16,6 +16,7 @@ import io.github.subham1920.battlebox1920.config.GameModeType;
 import io.github.subham1920.battlebox1920.config.ScoreboardConfig;
 import io.github.subham1920.battlebox1920.config.ServerMode;
 import io.github.subham1920.battlebox1920.config.TabConfig;
+import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.item.CustomItemRegistry;
 import io.github.subham1920.battlebox1920.item.TimedOrbManager;
@@ -299,20 +300,26 @@ public final class BattleBoxMatch {
 
         Location lobbyLoc = arena.lobbySpawn().toLocation(world);
         MatchPlayerState.PlayerSnapshot.prepareForSafeTeleport(player);
-        player.teleportAsync(lobbyLoc).thenRun(() -> scheduler.runForEntity(player, () -> {
-            if (!player.isOnline()) {
-                return;
-            }
-            MatchPlayerState.PlayerSnapshot.prepareForSafeTeleport(player);
-            resetPlayerVitals(player, GameMode.ADVENTURE);
-            player.setInvulnerable(false);
-            player.getInventory().setArmorContents(new ItemStack[4]);
-            player.getInventory().setItemInOffHand(ItemStack.empty());
-            hotbarItems.giveWaitingHotbar(player, roster.teamOf(player.getUniqueId()).orElse(null));
-            hudManager.attachPlayer(player);
-        }, null));
+        watch(
+                player.teleportAsync(lobbyLoc).thenRun(() -> scheduler.runForEntity(player, () -> {
+                    if (!player.isOnline()) {
+                        return;
+                    }
+                    MatchPlayerState.PlayerSnapshot.prepareForSafeTeleport(player);
+                    resetPlayerVitals(player, GameMode.ADVENTURE);
+                    player.setInvulnerable(false);
+                    player.getInventory().setArmorContents(new ItemStack[4]);
+                    player.getInventory().setItemInOffHand(ItemStack.empty());
+                    hotbarItems.giveWaitingHotbar(player, roster.teamOf(player.getUniqueId()).orElse(null));
+                    hudManager.attachPlayer(player);
+                }, null)),
+                "teleporting joining player " + player.getName() + " to lobby in " + arena.id()
+        );
 
-        statsRepository.loadOrCreate(player.getUniqueId(), player.getName());
+        watch(
+                statsRepository.loadOrCreate(player.getUniqueId(), player.getName()),
+                "loading stats on join for " + player.getName()
+        );
 
         broadcast("<green><player></green> <gray>joined the match</gray> <dark_gray>("
                         + playerCount() + "/" + maxPlayers() + ")</dark_gray>",
@@ -447,20 +454,20 @@ public final class BattleBoxMatch {
             mp.setAlive(false);
             SpawnPoint spec = arena.spectatorSpawn();
             Location target = spec != null ? spec.toLocation(world) : player.getLocation();
-            player.teleportAsync(target).thenRun(() -> scheduler.runForEntity(player, () -> {
+            watch(player.teleportAsync(target).thenRun(() -> scheduler.runForEntity(player, () -> {
                 if (!player.isOnline()) {
                     return;
                 }
                 spectatorManager.applySpectatorState(player, playerStates.keySet(), true);
                 hudManager.attachPlayer(player);
                 SetupMessages.send(player, "<aqua>Reconnected! You will spawn in the next round.</aqua>");
-            }, null));
+            }, null)), "teleporting rejoining spectator in " + arena.id());
         } else if (state == MatchState.KIT_SELECTION) {
             TeamArenaData teamData = arena.teams().get(mp.team());
             Location target = (teamData != null && teamData.spawn() != null)
                     ? teamData.spawn().toLocation(world)
                     : (arena.lobbySpawn() != null ? arena.lobbySpawn().toLocation(world) : player.getLocation());
-            player.teleportAsync(target).thenRun(() -> scheduler.runForEntity(player, () -> {
+            watch(player.teleportAsync(target).thenRun(() -> scheduler.runForEntity(player, () -> {
                 if (!player.isOnline()) {
                     return;
                 }
@@ -470,18 +477,18 @@ public final class BattleBoxMatch {
                 hudManager.attachPlayer(player);
                 KitSelectorGui.open(player, arena, mp.team(), kitManager, kitTracker, itemRegistry);
                 SetupMessages.send(player, "<green>Reconnected to the match!</green>");
-            }, null));
+            }, null)), "teleporting rejoining kit-selection player in " + arena.id());
         } else {
             SpawnPoint spec = arena.spectatorSpawn();
             Location target = spec != null ? spec.toLocation(world) : player.getLocation();
-            player.teleportAsync(target).thenRun(() -> scheduler.runForEntity(player, () -> {
+            watch(player.teleportAsync(target).thenRun(() -> scheduler.runForEntity(player, () -> {
                 if (!player.isOnline()) {
                     return;
                 }
                 spectatorManager.applySpectatorState(player, playerStates.keySet(), false);
                 hudManager.attachPlayer(player);
                 SetupMessages.send(player, "<green>Reconnected! Next round starting momentarily.</green>");
-            }, null));
+            }, null)), "teleporting rejoining waiting player in " + arena.id());
         }
 
         broadcast("<green><player></green> <gray>reconnected to the match.</gray>",
@@ -552,8 +559,9 @@ public final class BattleBoxMatch {
                     };
                     if (world != null && lobby != null) {
                         MatchPlayerState.PlayerSnapshot.prepareForSafeTeleport(player);
-                        player.teleportAsync(lobby.toLocation(world))
-                                .thenRun(() -> scheduler.runForEntity(player, resetEntity, null));
+                        watch(player.teleportAsync(lobby.toLocation(world))
+                                .thenRun(() -> scheduler.runForEntity(player, resetEntity, null)),
+                                "teleporting aborted dedicated match player to lobby");
                     } else {
                         scheduler.runForEntity(player, resetEntity, null);
                     }
@@ -569,10 +577,10 @@ public final class BattleBoxMatch {
         startedWithMultipleTeams = false;
         state = MatchState.RESETTING;
         notifySignUpdate();
-        resetStrategy.resetArena(arena).thenRun(() -> scheduler.runGlobal(() -> {
+        watch(resetStrategy.resetArena(arena).thenRun(() -> scheduler.runGlobal(() -> {
             state = MatchState.WAITING;
             notifySignUpdate();
-        }));
+        })), "resetting arena after abort " + arena.id());
     }
 
     public synchronized boolean forceStart() {
@@ -650,8 +658,9 @@ public final class BattleBoxMatch {
         };
         if (world != null && specSpawn != null) {
             MatchPlayerState.PlayerSnapshot.prepareForSafeTeleport(victim);
-            victim.teleportAsync(specSpawn.toLocation(world))
-                    .thenRun(() -> scheduler.runForEntity(victim, eliminateOnEntity, null));
+            watch(victim.teleportAsync(specSpawn.toLocation(world))
+                    .thenRun(() -> scheduler.runForEntity(victim, eliminateOnEntity, null)),
+                    "teleporting eliminated player " + victim.getName() + " in " + arena.id());
         } else {
             scheduler.runForEntity(victim, eliminateOnEntity, null);
         }
@@ -679,13 +688,13 @@ public final class BattleBoxMatch {
                     MatchPlayerState.PlayerSnapshot.prepareForSafeTeleport(player);
                     spectatorManager.restoreCombatOrLobbyState(player, participantsSnapshot, state.preMatchSnapshot().gameMode());
                     state.preMatchSnapshot().restoreTo(player);
-                    player.teleportAsync(state.preMatchSnapshot().location()).thenRun(() ->
+                    watch(player.teleportAsync(state.preMatchSnapshot().location()).thenRun(() ->
                             scheduler.runForEntity(player, () -> {
                                 if (player.isOnline()) {
                                     MatchPlayerState.PlayerSnapshot.prepareForSafeTeleport(player);
                                     player.setInvulnerable(false);
                                 }
-                            }, null));
+                            }, null)), "restoring snapshot teleport on shutdown for " + player.getName());
                 } else {
                     MatchPlayerState.PlayerSnapshot.prepareForSafeTeleport(player);
                     spectatorManager.restoreCombatOrLobbyState(player, participantsSnapshot, GameMode.ADVENTURE);
@@ -754,7 +763,8 @@ public final class BattleBoxMatch {
                 if (secondsLeft <= 0) {
                     if (currentRound < totalRounds) {
                         state = MatchState.RESETTING;
-                        resetStrategy.resetArena(arena).thenRun(() -> scheduler.runGlobal(this::startNextRound));
+                        watch(resetStrategy.resetArena(arena).thenRun(() -> scheduler.runGlobal(this::startNextRound)),
+                                "resetting arena between rounds in " + arena.id());
                     } else {
                         endMatch();
                     }
@@ -799,7 +809,8 @@ public final class BattleBoxMatch {
                 playerStates.keySet(),
                 arena.gameMode()
         )));
-        resetStrategy.captureBaseline(arena).thenRun(() -> scheduler.runGlobal(this::startNextRound));
+        watch(resetStrategy.captureBaseline(arena).thenRun(() -> scheduler.runGlobal(this::startNextRound)),
+                "capturing baseline at match start in " + arena.id());
     }
 
     private synchronized void startNextRound() {
@@ -818,6 +829,8 @@ public final class BattleBoxMatch {
         totalPhaseSeconds = arena.kitSelectionSeconds();
 
         sealGates(true);
+        watch(resetStrategy.fillCenterNeutral(arena, arena.centerMaterial()),
+                "filling 3x3 neutral center at round start in " + arena.id());
 
         World world = Bukkit.getWorld(arena.worldName());
         for (MatchPlayerState mp : playerStates.values()) {
@@ -840,8 +853,9 @@ public final class BattleBoxMatch {
                 KitSelectorGui.open(player, arena, mp.team(), kitManager, kitTracker, itemRegistry);
             };
             if (world != null && teamData != null && teamData.spawn() != null) {
-                player.teleportAsync(teamData.spawn().toLocation(world))
-                        .thenRun(() -> scheduler.runForEntity(player, prepareKitSelection, null));
+                watch(player.teleportAsync(teamData.spawn().toLocation(world))
+                        .thenRun(() -> scheduler.runForEntity(player, prepareKitSelection, null)),
+                        "teleporting player " + player.getName() + " to round spawn in " + arena.id());
             } else {
                 scheduler.runForEntity(player, prepareKitSelection, null);
             }
@@ -940,7 +954,7 @@ public final class BattleBoxMatch {
                 addTeamScore(mp.team(), bonus);
             }
 
-            statsRepository.recordRoundResult(
+            watch(statsRepository.recordRoundResult(
                     mp.uuid(),
                     mp.name(),
                     mp.roundKills(),
@@ -948,7 +962,7 @@ public final class BattleBoxMatch {
                     mp.roundWoolPlaced(),
                     mp.roundPoints(),
                     outcome
-            );
+            ), "recording round result for " + mp.name());
         }
 
         Bukkit.getPluginManager().callEvent(new BattleBoxRoundEndEvent(
@@ -1004,9 +1018,13 @@ public final class BattleBoxMatch {
             }
             finalScores.put(mp.uuid(), mp.matchPoints());
             boolean won = winningTeam != null && mp.team() == winningTeam;
-            statsRepository.recordMatchResult(mp.uuid(), mp.name(), won);
+            watch(statsRepository.recordMatchResult(mp.uuid(), mp.name(), won),
+                    "recording match result for " + mp.name());
             kitTracker.getSelectedKitId(mp.uuid())
-                    .ifPresent(kitId -> statsRepository.updateFavoriteKit(mp.uuid(), kitId));
+                    .ifPresent(kitId -> watch(
+                            statsRepository.updateFavoriteKit(mp.uuid(), kitId),
+                            "updating favorite kit for " + mp.name()
+                    ));
         }
 
         Bukkit.getPluginManager().callEvent(new BattleBoxMatchEndEvent(arena, winningTeam, finalScores));
@@ -1056,7 +1074,7 @@ public final class BattleBoxMatch {
         notifySignUpdate();
 
         BattleBoxConfig config = configSupplier.get();
-        resetStrategy.resetArena(arena).thenRun(() -> scheduler.runGlobal(() -> {
+        watch(resetStrategy.resetArena(arena).thenRun(() -> scheduler.runGlobal(() -> {
             List<UUID> participantsSnapshot = List.copyOf(playerStates.keySet());
             if (config.serverMode() == ServerMode.MULTI_ARENA) {
                 for (UUID uuid : participantsSnapshot) {
@@ -1107,8 +1125,9 @@ public final class BattleBoxMatch {
                         };
                         if (world != null && lobby != null) {
                             MatchPlayerState.PlayerSnapshot.prepareForSafeTeleport(player);
-                            player.teleportAsync(lobby.toLocation(world))
-                                    .thenRun(() -> scheduler.runForEntity(player, resetLobbyEntity, null));
+                            watch(player.teleportAsync(lobby.toLocation(world))
+                                    .thenRun(() -> scheduler.runForEntity(player, resetLobbyEntity, null)),
+                                    "teleporting dedicated match winner to lobby");
                         } else {
                             scheduler.runForEntity(player, resetLobbyEntity, null);
                         }
@@ -1127,7 +1146,7 @@ public final class BattleBoxMatch {
                 refreshHud();
                 notifySignUpdate();
             }
-        }));
+        })), "resetting match after completion in " + arena.id());
     }
 
     private void sealGates(boolean seal) {
@@ -1257,12 +1276,12 @@ public final class BattleBoxMatch {
         if (previousState != MatchState.WAITING && previousState != MatchState.STARTING) {
             state = MatchState.RESETTING;
             notifySignUpdate();
-            resetStrategy.resetArena(arena).thenRun(() -> scheduler.runGlobal(() -> {
+            watch(resetStrategy.resetArena(arena).thenRun(() -> scheduler.runGlobal(() -> {
                 if (playerStates.isEmpty()) {
                     state = MatchState.WAITING;
                     notifySignUpdate();
                 }
-            }));
+            })), "resetting empty match arena " + arena.id());
         } else {
             state = MatchState.WAITING;
             notifySignUpdate();
@@ -1334,14 +1353,21 @@ public final class BattleBoxMatch {
             @NotNull Collection<UUID> participantsSnapshot
     ) {
         MatchPlayerState.PlayerSnapshot.prepareForSafeTeleport(player);
-        player.teleportAsync(snapshot.location()).thenRun(() -> scheduler.runForEntity(player, () -> {
+        watch(player.teleportAsync(snapshot.location()).thenRun(() -> scheduler.runForEntity(player, () -> {
             if (!player.isOnline()) {
                 return;
             }
             MatchPlayerState.PlayerSnapshot.prepareForSafeTeleport(player);
             spectatorManager.restoreCombatOrLobbyState(player, participantsSnapshot, snapshot.gameMode());
             snapshot.restoreTo(player);
-        }, null));
+        }, null)), "restoring snapshot teleport for " + player.getName());
+    }
+
+    private static <T> @NotNull java.util.concurrent.CompletableFuture<T> watch(
+            @NotNull java.util.concurrent.CompletableFuture<T> future,
+            @NotNull String context
+    ) {
+        return ErrorLogger.global().handleFuture(future, context);
     }
 
     private @NotNull String formatMatchupSummary() {

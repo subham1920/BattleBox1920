@@ -4,10 +4,13 @@ import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
 import io.github.subham1920.battlebox1920.arena.BlockPos;
 import io.github.subham1920.battlebox1920.arena.CuboidRegion;
 import io.github.subham1920.battlebox1920.arena.TeamArenaData;
+import io.github.subham1920.battlebox1920.config.CenterMaterialType;
+import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
@@ -90,8 +93,11 @@ public final class InPlaceArenaResetStrategy implements ArenaResetStrategy {
             });
         }
 
-        return CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new))
-                .thenRun(() -> baselines.put(arena.id(), Map.copyOf(captured)));
+        return new ErrorLogger(logger).handleFuture(
+                CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new))
+                        .thenRun(() -> baselines.put(arena.id(), Map.copyOf(captured))),
+                "capturing baseline for arena " + arena.id()
+        );
     }
 
     @Override
@@ -155,7 +161,7 @@ public final class InPlaceArenaResetStrategy implements ArenaResetStrategy {
         }
 
         if (allChunks.isEmpty()) {
-            return CompletableFuture.completedFuture(null);
+            return fillCenterNeutral(arena, arena.centerMaterial());
         }
 
         List<CompletableFuture<Void>> futures = new ArrayList<>(allChunks.size());
@@ -191,7 +197,66 @@ public final class InPlaceArenaResetStrategy implements ArenaResetStrategy {
             });
         }
 
-        return CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new));
+        CompletableFuture<Void> pipeline = CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new))
+                .thenCompose(ignored -> fillCenterNeutral(arena, arena.centerMaterial()));
+        return new ErrorLogger(logger).handleFuture(pipeline, "resetting arena " + arena.id());
+    }
+
+    /**
+     * Resolves the neutral breakable center block material for {@code centerMaterial}.
+     */
+    public static @NotNull Material neutralMaterial(@NotNull CenterMaterialType centerMaterial) {
+        Objects.requireNonNull(centerMaterial, "centerMaterial");
+        return centerMaterial == CenterMaterialType.WOOL ? Material.WHITE_WOOL : Material.WHITE_CONCRETE;
+    }
+
+    @Override
+    public @NotNull CompletableFuture<Void> fillCenterNeutral(
+            @NotNull ArenaDefinition arena,
+            @NotNull CenterMaterialType centerMaterial
+    ) {
+        Objects.requireNonNull(arena, "arena");
+        Objects.requireNonNull(centerMaterial, "centerMaterial");
+        CuboidRegion center = arena.centerRegion();
+        if (center == null) {
+            return CompletableFuture.completedFuture(null);
+        }
+        World world = Bukkit.getWorld(arena.worldName());
+        if (world == null) {
+            logger.warning("Cannot fill center for arena '" + arena.id() + "': world '" + arena.worldName() + "' is not loaded.");
+            return CompletableFuture.completedFuture(null);
+        }
+
+        Material neutral = neutralMaterial(centerMaterial);
+        List<BlockPos> positions = new ArrayList<>();
+        center.forEachBlock(positions::add);
+        if (positions.isEmpty()) {
+            return CompletableFuture.completedFuture(null);
+        }
+
+        Map<Long, List<BlockPos>> byChunk = groupByChunk(positions);
+        List<CompletableFuture<Void>> futures = new ArrayList<>(byChunk.size());
+        for (Map.Entry<Long, List<BlockPos>> entry : byChunk.entrySet()) {
+            int cx = CuboidRegion.unpackChunkX(entry.getKey());
+            int cz = CuboidRegion.unpackChunkZ(entry.getKey());
+            List<BlockPos> chunkBlocks = entry.getValue();
+            CompletableFuture<Void> chunkFuture = new CompletableFuture<>();
+            futures.add(chunkFuture);
+            scheduler.runAtChunk(world, cx, cz, () -> {
+                try {
+                    for (BlockPos pos : chunkBlocks) {
+                        world.getBlockAt(pos.x(), pos.y(), pos.z()).setType(neutral, false);
+                    }
+                    chunkFuture.complete(null);
+                } catch (Throwable t) {
+                    chunkFuture.completeExceptionally(t);
+                }
+            });
+        }
+        return new ErrorLogger(logger).handleFuture(
+                CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)),
+                "filling neutral center for arena " + arena.id()
+        );
     }
 
     private static @NotNull List<BlockPos> collectBaselinePositions(@NotNull ArenaDefinition arena) {

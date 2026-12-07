@@ -13,6 +13,7 @@ import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
 import io.github.subham1920.battlebox1920.config.ConfigLoader;
 import io.github.subham1920.battlebox1920.config.ScoreboardConfig;
 import io.github.subham1920.battlebox1920.config.TabConfig;
+import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.core.PlatformSupport;
 import io.github.subham1920.battlebox1920.game.BattleBoxMatch;
@@ -49,6 +50,7 @@ import java.util.List;
  */
 public final class BattleBox1920Plugin extends JavaPlugin {
 
+    private ErrorLogger errorLogger;
     private FoliaScheduler scheduler;
     private BattleBoxConfig battleBoxConfig;
     private ScoreboardConfig scoreboardConfig;
@@ -73,6 +75,8 @@ public final class BattleBox1920Plugin extends JavaPlugin {
     @Override
     @SuppressWarnings("UnstableApiUsage")
     public void onEnable() {
+        ErrorLogger.initializeGlobal(getLogger());
+        this.errorLogger = ErrorLogger.global();
         saveDefaultConfig();
         reloadPluginConfig();
 
@@ -400,5 +404,12 @@ public final class BattleBox1920Plugin extends JavaPlugin {
             throw new IllegalStateException("BattleBoxAPI accessed before plugin enable.");
         }
         return api;
+    }
+
+    public @NotNull ErrorLogger getErrorLogger() {
+        if (errorLogger == null) {
+            return ErrorLogger.global();
+        }
+        return errorLogger;
     }
 }

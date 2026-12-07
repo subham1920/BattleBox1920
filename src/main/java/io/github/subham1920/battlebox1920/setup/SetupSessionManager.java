@@ -10,6 +10,7 @@ import io.github.subham1920.battlebox1920.arena.TeamArenaData;
 import io.github.subham1920.battlebox1920.arena.TeamColor;
 import io.github.subham1920.battlebox1920.arena.world.WorldImportManager;
 import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
+import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.core.PlatformSupport;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
@@ -202,9 +203,12 @@ public final class SetupSessionManager {
             printValidationSummary(player, saved);
             return true;
         } catch (IOException ex) {
-            SetupMessages.send(player, "<red>Failed to save arena <yellow><id></yellow>: <err></red>",
-                    Placeholder.unparsed("id", session.workingArena().id()),
-                    Placeholder.unparsed("err", ex.getMessage() != null ? ex.getMessage() : "IO error"));
+            ErrorLogger.global().logAndNotify(
+                    player,
+                    "saving arena " + session.workingArena().id() + " during setup",
+                    "Failed to save arena " + session.workingArena().id() + ".",
+                    ex
+            );
             return false;
         }
     }
@@ -222,8 +226,12 @@ public final class SetupSessionManager {
                 saveWholeWorldIfNeeded(saved);
                 printValidationSummary(player, saved);
             } catch (IOException ex) {
-                SetupMessages.send(player, "<red>Failed to save arena: <err></red>",
-                        Placeholder.unparsed("err", ex.getMessage() != null ? ex.getMessage() : "IO error"));
+                ErrorLogger.global().logAndNotify(
+                        player,
+                        "saving arena " + session.workingArena().id() + " on setup exit",
+                        "Failed to save arena " + session.workingArena().id() + ".",
+                        ex
+                );
             }
         } else {
             SetupMessages.send(player, "<yellow>Exited setup mode for <gold><id></gold>.</yellow>",

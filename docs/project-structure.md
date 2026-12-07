@@ -25,6 +25,7 @@ BattleBox1920/
 │   │   │   │       ├── BattleBoxRoundEndEvent.java
 │   │   │   │       └── BattleBoxRoundStartEvent.java
 │   │   │   ├── core/
+│   │   │   │   ├── ErrorLogger.java       # Centralized SEVERE console logging & future watchdog
 │   │   │   │   ├── FoliaScheduler.java    # Global/Region/Entity/Async scheduler facade
 │   │   │   │   └── PlatformSupport.java   # Folia & ServerBuildInfo detection
 │   │   │   ├── arena/
@@ -151,6 +152,8 @@ BattleBox1920/
 │           ├── config/
 │           │   ├── ConfigLoaderTest.java
 │           │   └── ScoreboardAndTabConfigTest.java
+│           ├── core/
+│           │   └── ErrorLoggerTest.java
 │           ├── game/
 │           │   ├── CenterCaptureTrackerTest.java
 │           │   ├── MatchPlayerStateTest.java

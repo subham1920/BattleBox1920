@@ -2,6 +2,7 @@ package io.github.subham1920.battlebox1920.core;
 
 import io.papermc.paper.ServerBuildInfo;
 import net.kyori.adventure.key.Key;
+import org.bukkit.Bukkit;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -21,7 +22,8 @@ public final class PlatformSupport {
      * @return {@code true} if running on a Folia-compatible server brand
      */
     public static boolean isFoliaCompatible() {
-        return ServerBuildInfo.buildInfo().isBrandCompatible(FOLIA_BRAND_KEY);
+        return Bukkit.getServer() != null
+                && ServerBuildInfo.buildInfo().isBrandCompatible(FOLIA_BRAND_KEY);
     }
 
     /**

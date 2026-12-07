@@ -1,6 +1,7 @@
 package io.github.subham1920.battlebox1920.storage;
 
 import com.zaxxer.hikari.HikariDataSource;
+import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import org.jetbrains.annotations.NotNull;
 
 import java.sql.Connection;
@@ -291,6 +292,7 @@ public final class SqlStatsRepository implements StatsRepository {
                 executor.shutdownNow();
             }
         } catch (InterruptedException ex) {
+            ErrorLogger.global().log("shutting down SQL stats executor", ex);
             executor.shutdownNow();
             Thread.currentThread().interrupt();
         } finally {
@@ -305,11 +307,17 @@ public final class SqlStatsRepository implements StatsRepository {
     }
 
     private @NotNull CompletableFuture<Void> runAsync(@NotNull Runnable action) {
-        return CompletableFuture.runAsync(action, executor);
+        return ErrorLogger.global().handleFuture(
+                CompletableFuture.runAsync(action, executor),
+                "SqlStatsRepository async write"
+        );
     }
 
     private <T> @NotNull CompletableFuture<T> supplyAsync(@NotNull java.util.function.Supplier<T> supplier) {
-        return CompletableFuture.supplyAsync(supplier, executor);
+        return ErrorLogger.global().handleFuture(
+                CompletableFuture.supplyAsync(supplier, executor),
+                "SqlStatsRepository async query"
+        );
     }
 
     private static @NotNull PlayerStats mapPlayerStats(@NotNull ResultSet rs) throws SQLException {

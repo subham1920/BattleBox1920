@@ -3,6 +3,7 @@ package io.github.subham1920.battlebox1920.storage;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
+import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -60,8 +61,9 @@ public final class StorageManager {
         this.repository = repo;
 
         return repo.initialize().whenComplete((ignored, error) -> {
-            if (error != null && logger != null) {
-                logger.log(Level.SEVERE, "Failed to initialize " + dialect + " storage schema", error);
+            if (error != null) {
+                ErrorLogger errLog = logger != null ? new ErrorLogger(logger) : ErrorLogger.global();
+                errLog.log("initializing " + dialect + " storage schema", error);
             } else if (logger != null) {
                 logger.info("Initialized " + dialect + " stats repository.");
             }

@@ -1,5 +1,6 @@
 package io.github.subham1920.battlebox1920.kit;
 
+import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import io.github.subham1920.battlebox1920.item.CustomItemRegistry;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
@@ -53,9 +54,8 @@ public final class KitRepository {
                 Files.createDirectories(kitsFile.getParent());
                 Files.copy(defaultSupplier, kitsFile);
             } catch (IOException ex) {
-                if (logger != null) {
-                    logger.warning("Failed to save default kits.yml: " + ex.getMessage());
-                }
+                (logger != null ? new ErrorLogger(logger) : ErrorLogger.global())
+                        .log("saving default kits.yml", ex);
             }
         }
         if (Files.exists(kitsFile)) {
@@ -70,9 +70,8 @@ public final class KitRepository {
         try (Reader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
             return load(YamlConfiguration.loadConfiguration(reader));
         } catch (IOException ex) {
-            if (logger != null) {
-                logger.warning("Failed to read kits stream: " + ex.getMessage());
-            }
+            (logger != null ? new ErrorLogger(logger) : ErrorLogger.global())
+                    .log("reading kits stream", ex);
             return new LoadedKits(BaseLoadoutConfig.defaults(), Map.of());
         }
     }

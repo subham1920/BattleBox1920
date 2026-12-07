@@ -2,6 +2,7 @@ package io.github.subham1920.battlebox1920.integration;
 
 import io.github.subham1920.battlebox1920.api.event.BattleBoxMatchEndEvent;
 import io.github.subham1920.battlebox1920.api.event.BattleBoxRoundEndEvent;
+import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import io.github.subham1920.battlebox1920.storage.PlayerStats;
 import io.github.subham1920.battlebox1920.storage.StatsRepository;
 import org.bukkit.entity.Player;
@@ -40,11 +41,14 @@ public final class PlayerStatsCache implements Listener {
     }
 
     public void refreshAsync(@NotNull UUID uuid, @NotNull String name) {
-        statsRepositorySupplier.get().loadOrCreate(uuid, name).thenAccept(stats -> {
-            if (stats != null) {
-                cache.put(uuid, stats);
-            }
-        });
+        ErrorLogger.global().handleFuture(
+                statsRepositorySupplier.get().loadOrCreate(uuid, name).thenAccept(stats -> {
+                    if (stats != null) {
+                        cache.put(uuid, stats);
+                    }
+                }),
+                "refreshing player stats cache for " + name + " (" + uuid + ")"
+        );
     }
 
     @EventHandler

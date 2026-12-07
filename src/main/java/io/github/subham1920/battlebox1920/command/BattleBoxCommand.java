@@ -14,6 +14,7 @@ import io.github.subham1920.battlebox1920.arena.ArenaValidationResult;
 import io.github.subham1920.battlebox1920.arena.TeamColor;
 import io.github.subham1920.battlebox1920.arena.world.WorldImportManager;
 import io.github.subham1920.battlebox1920.config.GameModeType;
+import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import io.github.subham1920.battlebox1920.game.BattleBoxMatch;
 import io.github.subham1920.battlebox1920.game.MatchManager;
 import io.github.subham1920.battlebox1920.game.MatchState;
@@ -371,9 +372,12 @@ public final class BattleBoxCommand {
 
     private void showStats(@NotNull CommandSender sender, @NotNull UUID targetUuid, @NotNull String targetName) {
         statsRepositorySupplier.get().findByUuid(targetUuid).whenComplete((optStats, error) -> {
+            if (error != null) {
+                ErrorLogger.global().log("loading stats for " + targetName + " (" + targetUuid + ")", error);
+            }
             Runnable reply = () -> {
                 if (error != null) {
-                    SetupMessages.send(sender, "<red>Failed to load stats for <yellow><name></yellow>.</red>",
+                    SetupMessages.send(sender, "<red>Failed to load stats for <yellow><name></yellow> <gray>(check server console for details).</gray></red>",
                             Placeholder.unparsed("name", targetName));
                     return;
                 }
@@ -390,9 +394,12 @@ public final class BattleBoxCommand {
 
     private void showTop(@NotNull CommandSender sender, @NotNull LeaderboardMetric metric) {
         statsRepositorySupplier.get().getTopPlayers(metric, 10).whenComplete((entries, error) -> {
+            if (error != null) {
+                ErrorLogger.global().log("loading leaderboard " + metric, error);
+            }
             Runnable reply = () -> {
                 if (error != null || entries == null) {
-                    SetupMessages.send(sender, "<red>Failed to load leaderboard.</red>");
+                    SetupMessages.send(sender, "<red>Failed to load leaderboard <gray>(check server console for details).</gray></red>");
                     return;
                 }
                 SetupMessages.send(sender, "<gold><bold>Top 10 — " + formatMetricLabel(metric) + "</bold></gold>");
@@ -601,9 +608,12 @@ public final class BattleBoxCommand {
             SetupMessages.send(sender, "<green>Enabled arena <yellow><id></yellow>.</green>",
                     Placeholder.unparsed("id", arena.id()));
         } catch (IOException ex) {
-            SetupMessages.send(sender, "<red>Failed to save arena <yellow><id></yellow>: <err></red>",
-                    Placeholder.unparsed("id", arena.id()),
-                    Placeholder.unparsed("err", ex.getMessage() != null ? ex.getMessage() : "IO error"));
+            ErrorLogger.global().logAndNotify(
+                    sender,
+                    "enabling arena " + arena.id(),
+                    "Failed to save arena " + arena.id() + ".",
+                    ex
+            );
         }
         return Command.SINGLE_SUCCESS;
     }
@@ -618,9 +628,12 @@ public final class BattleBoxCommand {
         try {
             arenaManager.save(arena.withEnabled(false));
         } catch (IOException ex) {
-            SetupMessages.send(sender, "<red>Failed to save arena <yellow><id></yellow>: <err></red>",
-                    Placeholder.unparsed("id", arena.id()),
-                    Placeholder.unparsed("err", ex.getMessage() != null ? ex.getMessage() : "IO error"));
+            ErrorLogger.global().logAndNotify(
+                    sender,
+                    "disabling arena " + arena.id(),
+                    "Failed to save arena " + arena.id() + ".",
+                    ex
+            );
             return Command.SINGLE_SUCCESS;
         }
         boolean stopped = matchManager.abortMatch(
@@ -668,13 +681,22 @@ public final class BattleBoxCommand {
             SetupMessages.send(player, "<red>Leave your active Battle Box match first (<white>/bb leave</white>).</red>");
             return Command.SINGLE_SUCCESS;
         }
-        worldImportManager.importAndEnterSetup(
-                player,
-                worldFolder,
-                arenaId,
-                setupManager,
-                plugin.getFoliaScheduler()
-        );
+        try {
+            worldImportManager.importAndEnterSetup(
+                    player,
+                    worldFolder,
+                    arenaId,
+                    setupManager,
+                    plugin.getFoliaScheduler()
+            );
+        } catch (Throwable t) {
+            ErrorLogger.global().logAndNotify(
+                    player,
+                    "/bb import " + worldFolder,
+                    "Failed to import world '" + worldFolder + "'.",
+                    t
+            );
+        }
         return Command.SINGLE_SUCCESS;
     }
 

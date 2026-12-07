@@ -3,6 +3,7 @@ package io.github.subham1920.battlebox1920.setup.gui;
 import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
 import io.github.subham1920.battlebox1920.arena.ArenaManager;
 import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
+import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.setup.SetupMessages;
 import io.github.subham1920.battlebox1920.setup.SetupSessionManager;
@@ -91,8 +92,12 @@ public final class DeleteConfirmGui implements SetupMenuHolder {
                         Placeholder.unparsed("id", arena.id()));
                 ArenaDashboardGui.open(player, arenaManager, setupManager, scheduler, configSupplier);
             } catch (IOException ex) {
-                SetupMessages.send(player, "<red>Failed to delete arena: <err></red>",
-                        Placeholder.unparsed("err", ex.getMessage() != null ? ex.getMessage() : "IO error"));
+                ErrorLogger.global().logAndNotify(
+                        player,
+                        "deleting arena " + arena.id(),
+                        "Failed to delete arena.",
+                        ex
+                );
             }
         }
     }

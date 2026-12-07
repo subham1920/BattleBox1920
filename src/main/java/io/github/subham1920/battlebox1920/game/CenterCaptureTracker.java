@@ -4,6 +4,7 @@ import io.github.subham1920.battlebox1920.arena.BlockPos;
 import io.github.subham1920.battlebox1920.arena.CuboidRegion;
 import io.github.subham1920.battlebox1920.arena.TeamColor;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Collections;
 import java.util.EnumMap;
@@ -39,6 +40,18 @@ public final class CenterCaptureTracker {
         Objects.requireNonNull(team, "team");
         if (centerRegion.contains(pos)) {
             ownership.put(pos, team);
+        }
+    }
+
+    /**
+     * Records either team ownership or clears ownership when {@code teamOrNull} is {@code null} (neutral/air).
+     */
+    public void recordBlockState(@NotNull BlockPos pos, @Nullable TeamColor teamOrNull) {
+        Objects.requireNonNull(pos, "pos");
+        if (teamOrNull == null) {
+            ownership.remove(pos);
+        } else if (centerRegion.contains(pos)) {
+            ownership.put(pos, teamOrNull);
         }
     }
 

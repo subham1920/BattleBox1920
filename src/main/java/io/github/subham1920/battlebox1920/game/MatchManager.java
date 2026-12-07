@@ -7,6 +7,7 @@ import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
 import io.github.subham1920.battlebox1920.config.ScoreboardConfig;
 import io.github.subham1920.battlebox1920.config.ServerMode;
 import io.github.subham1920.battlebox1920.config.TabConfig;
+import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.item.CombatContext;
 import io.github.subham1920.battlebox1920.item.CustomItemRegistry;
@@ -248,12 +249,15 @@ public final class MatchManager implements CombatContext {
                         return;
                     }
                     MatchPlayerState.PlayerSnapshot.prepareForSafeTeleport(player);
-                    player.teleportAsync(pending.location()).thenRun(() -> scheduler.runForEntity(player, () -> {
-                        if (player.isOnline()) {
-                            pending.restoreTo(player);
-                            SetupMessages.send(player, "<gray>Your pre-match inventory and location have been restored.</gray>");
-                        }
-                    }, null));
+                    new ErrorLogger(logger).handleFuture(
+                            player.teleportAsync(pending.location()).thenRun(() -> scheduler.runForEntity(player, () -> {
+                                if (player.isOnline()) {
+                                    pending.restoreTo(player);
+                                    SetupMessages.send(player, "<gray>Your pre-match inventory and location have been restored.</gray>");
+                                }
+                            }, null)),
+                            "restoring expired-rejoin snapshot for " + player.getName()
+                    );
                 }, null, 5L);
             }
         }

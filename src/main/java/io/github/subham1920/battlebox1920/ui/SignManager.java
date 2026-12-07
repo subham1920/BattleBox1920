@@ -3,6 +3,7 @@ package io.github.subham1920.battlebox1920.ui;
 import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
 import io.github.subham1920.battlebox1920.arena.ArenaManager;
 import io.github.subham1920.battlebox1920.config.GameModeType;
+import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.game.BattleBoxMatch;
 import io.github.subham1920.battlebox1920.game.MatchManager;
@@ -107,7 +108,7 @@ public final class SignManager {
             }
             yaml.save(signsFile.toFile());
         } catch (IOException ex) {
-            logger.warning("Failed to save signs.yml: " + ex.getMessage());
+            new ErrorLogger(logger).log("saving signs.yml", ex);
         }
     }
 

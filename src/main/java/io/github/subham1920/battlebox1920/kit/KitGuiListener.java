@@ -1,5 +1,6 @@
 package io.github.subham1920.battlebox1920.kit;
 
+import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -27,7 +28,16 @@ public final class KitGuiListener implements Listener {
             event.setCancelled(true);
             if (event.getClickedInventory() == event.getInventory()
                     && event.getWhoClicked() instanceof Player player) {
-                gui.handleClick(event, player);
+                try {
+                    gui.handleClick(event, player);
+                } catch (Throwable t) {
+                    ErrorLogger.global().logAndNotify(
+                            player,
+                            "handling kit selector GUI click",
+                            "Failed to select kit.",
+                            t
+                    );
+                }
             }
             return;
         }

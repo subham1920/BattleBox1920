@@ -8,14 +8,21 @@ import io.github.subham1920.battlebox1920.config.GameModeType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import java.util.logging.Logger;
+import java.util.zip.GZIPOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WorldImportManagerTest {
@@ -122,6 +129,63 @@ class WorldImportManagerTest {
         assertFalse(Files.exists(copiedTarget.resolve("session.lock")));
 
         assertFalse(manager.prepareWorldFiles("nonexistent_world"));
+    }
+
+    @Test
+    void validatesGzipLevelDatAndLogsSevereErrorOnNonGzipImport() throws IOException {
+        Path arenasDir = tempDir.resolve("arenas");
+        Path serverWorldsDir = tempDir.resolve("server_worlds");
+        Path pluginWorldsDir = tempDir.resolve("plugin_worlds");
+        Files.createDirectories(arenasDir);
+        Files.createDirectories(serverWorldsDir);
+        Files.createDirectories(pluginWorldsDir);
+
+        Path corruptWorld = serverWorldsDir.resolve("bbmap1");
+        createFakeWorld(corruptWorld); // plain text "fake-nbt", not GZIP
+
+        Path validGzipWorld = serverWorldsDir.resolve("valid_gzip");
+        Files.createDirectories(validGzipWorld);
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        try (GZIPOutputStream gz = new GZIPOutputStream(baos)) {
+            gz.write(new byte[]{0x0A, 0x00, 0x00});
+        }
+        Files.write(validGzipWorld.resolve("level.dat"), baos.toByteArray());
+
+        WorldImportManager.validateGzipLevelDat(validGzipWorld.resolve("level.dat"));
+        assertThrows(IOException.class, () -> WorldImportManager.validateGzipLevelDat(corruptWorld.resolve("level.dat")));
+
+        List<LogRecord> logs = new ArrayList<>();
+        Logger capturingLogger = Logger.getAnonymousLogger();
+        capturingLogger.setUseParentHandlers(false);
+        capturingLogger.addHandler(new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                logs.add(record);
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        });
+
+        ArenaRepository repo = new ArenaRepository(arenasDir, capturingLogger);
+        ArenaManager arenaManager = new ArenaManager(repo, capturingLogger);
+        WorldImportManager manager = new WorldImportManager(
+                serverWorldsDir,
+                pluginWorldsDir,
+                arenaManager,
+                () -> null,
+                capturingLogger
+        );
+
+        WorldImportManager.ImportResult result = manager.importWorld("bbmap1", null);
+        assertFalse(result.success());
+        assertTrue(result.message().contains("GZIP"));
+        assertTrue(logs.stream().anyMatch(r -> r.getLevel() == Level.SEVERE && r.getThrown() != null));
     }
 
     private static void createFakeWorld(Path worldDir) throws IOException {
