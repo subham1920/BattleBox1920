@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -80,5 +81,37 @@ class KitSelectionTrackerTest {
         assertNotEquals("healer", assignedP3.id());
         assertNotEquals(assignedP2.id(), assignedP3.id());
         assertEquals("healer", tracker.assignDefaultUnclaimedKit(TeamColor.LIME, p1).orElseThrow().id());
+    }
+
+    @Test
+    void preAssignsUniqueKitsAtRoundStartAndPrefersPreviousRoundSelection() {
+        KitManager manager = newLoadedKitManager();
+        KitSelectionTracker tracker = new KitSelectionTracker(manager);
+
+        UUID p1 = UUID.randomUUID();
+        UUID p2 = UUID.randomUUID();
+        UUID p3 = UUID.randomUUID();
+
+        // Round 1 pre-assignment distributes distinct unclaimed kits
+        tracker.preAssignDefaultKits(TeamColor.RED, List.of(p1, p2));
+        String r1P1 = tracker.getSelectedKitId(p1).orElseThrow();
+        String r1P2 = tracker.getSelectedKitId(p2).orElseThrow();
+        assertNotEquals(r1P1, r1P2);
+        assertEquals(p1, tracker.getKitOwner(TeamColor.RED, r1P1).orElseThrow());
+
+        // Player 1 switches to "flanker", releasing their pre-assigned kit so Player 2 can claim it
+        assertEquals(KitSelectionTracker.SelectionResult.SELECTED,
+                tracker.selectKit(TeamColor.RED, p1, "flanker"));
+        assertTrue(tracker.getKitOwner(TeamColor.RED, r1P1).isEmpty());
+        assertEquals(KitSelectionTracker.SelectionResult.SELECTED,
+                tracker.selectKit(TeamColor.RED, p2, r1P1));
+
+        // Round 2 (even with reversed player order & a new joiner) preserves previous choices
+        tracker.preAssignDefaultKits(TeamColor.RED, List.of(p3, p2, p1));
+        assertEquals("flanker", tracker.getSelectedKitId(p1).orElseThrow());
+        assertEquals(r1P1, tracker.getSelectedKitId(p2).orElseThrow());
+        String r2P3 = tracker.getSelectedKitId(p3).orElseThrow();
+        assertNotEquals("flanker", r2P3);
+        assertNotEquals(r1P1, r2P3);
     }
 }

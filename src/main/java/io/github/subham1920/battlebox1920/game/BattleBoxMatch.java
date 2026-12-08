@@ -476,7 +476,7 @@ public final class BattleBoxMatch {
                 resetPlayerVitals(player, GameMode.ADVENTURE);
                 hotbarItems.giveKitSelectionHotbar(player);
                 hudManager.attachPlayer(player);
-                KitSelectorGui.open(player, arena, mp.team(), kitManager, kitTracker, itemRegistry);
+                KitSelectorGui.open(player, arena, mp.team(), kitManager, kitTracker, loadoutApplier);
                 MessageManager.global().send(player, "match.reconnected-kit");
             }, null)), "teleporting rejoining kit-selection player in " + arena.id());
         } else {
@@ -601,7 +601,7 @@ public final class BattleBoxMatch {
         if (mp == null) {
             return;
         }
-        KitSelectorGui.open(player, arena, mp.team(), kitManager, kitTracker, itemRegistry);
+        KitSelectorGui.open(player, arena, mp.team(), kitManager, kitTracker, loadoutApplier);
     }
 
     public synchronized void onCenterBlockPlaced(@NotNull BlockPos pos, @NotNull MatchPlayerState placer) {
@@ -831,6 +831,14 @@ public final class BattleBoxMatch {
         secondsLeft = arena.kitSelectionSeconds();
         totalPhaseSeconds = arena.kitSelectionSeconds();
 
+        EnumMap<TeamColor, List<UUID>> roundTeams = new EnumMap<>(TeamColor.class);
+        for (MatchPlayerState mp : playerStates.values()) {
+            if (!mp.isDisconnected()) {
+                roundTeams.computeIfAbsent(mp.team(), ignored -> new ArrayList<>()).add(mp.uuid());
+            }
+        }
+        roundTeams.forEach(kitTracker::preAssignDefaultKits);
+
         sealGates(true);
         watch(resetStrategy.fillCenterNeutral(arena, arena.centerMaterial()),
                 "filling 3x3 neutral center at round start in " + arena.id());
@@ -853,7 +861,7 @@ public final class BattleBoxMatch {
                 spectatorManager.restoreCombatOrLobbyState(player, playerStates.keySet(), GameMode.ADVENTURE);
                 resetPlayerVitals(player, GameMode.ADVENTURE);
                 hotbarItems.giveKitSelectionHotbar(player);
-                KitSelectorGui.open(player, arena, mp.team(), kitManager, kitTracker, itemRegistry);
+                KitSelectorGui.open(player, arena, mp.team(), kitManager, kitTracker, loadoutApplier);
             };
             if (world != null && teamData != null && teamData.spawn() != null) {
                 watch(player.teleportAsync(teamData.spawn().toLocation(world))

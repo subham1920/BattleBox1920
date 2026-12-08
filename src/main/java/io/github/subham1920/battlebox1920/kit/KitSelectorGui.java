@@ -4,13 +4,14 @@ import io.github.subham1920.battlebox1920.api.event.BattleBoxKitSelectEvent;
 import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
 import io.github.subham1920.battlebox1920.arena.TeamColor;
 import io.github.subham1920.battlebox1920.config.MessageManager;
-import io.github.subham1920.battlebox1920.item.CustomItemDefinition;
+import io.github.subham1920.battlebox1920.item.CustomItemFactory;
 import io.github.subham1920.battlebox1920.item.CustomItemRegistry;
 import io.github.subham1920.battlebox1920.setup.SetupMessages;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -19,6 +20,7 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.SkullMeta;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -32,12 +34,14 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Per-team Chest GUI for selecting Battle Box kits with real-time exclusivity indicators.
+ * MCC Island-style row-per-kit Chest GUI with real-time teammate player-head indicators
+ * and hoverable actual loadout item previews.
  */
 public final class KitSelectorGui implements InventoryHolder {
 
-    private static final int SIZE = 27;
-    private static final int[] KIT_SLOTS = {10, 11, 12, 13, 14, 15, 16};
+    private static final int COLUMNS = 9;
+    private static final int PREVIEW_START_COL = 3;
+    private static final int PREVIEW_END_COL = 8;
     private static final long CLICK_COOLDOWN_MS = 500L;
     private static final ConcurrentHashMap<UUID, Long> LAST_CLICK_MS = new ConcurrentHashMap<>();
 
@@ -47,7 +51,8 @@ public final class KitSelectorGui implements InventoryHolder {
     private final TeamColor team;
     private final KitManager kitManager;
     private final KitSelectionTracker tracker;
-    private final CustomItemRegistry itemRegistry;
+    private final KitLoadoutApplier loadoutApplier;
+    private final int rows;
     private final Map<Integer, String> slotToKitId = new HashMap<>();
 
     private KitSelectorGui(
@@ -56,17 +61,18 @@ public final class KitSelectorGui implements InventoryHolder {
             @NotNull TeamColor team,
             @NotNull KitManager kitManager,
             @NotNull KitSelectionTracker tracker,
-            @NotNull CustomItemRegistry itemRegistry
+            @NotNull KitLoadoutApplier loadoutApplier
     ) {
         this.viewer = Objects.requireNonNull(viewer, "viewer");
         this.arena = arena;
         this.team = Objects.requireNonNull(team, "team");
         this.kitManager = Objects.requireNonNull(kitManager, "kitManager");
         this.tracker = Objects.requireNonNull(tracker, "tracker");
-        this.itemRegistry = Objects.requireNonNull(itemRegistry, "itemRegistry");
+        this.loadoutApplier = Objects.requireNonNull(loadoutApplier, "loadoutApplier");
+        this.rows = Math.min(6, Math.max(4, kitManager.allKits().size()));
         this.inventory = Bukkit.createInventory(
                 this,
-                SIZE,
+                rows * COLUMNS,
                 SetupMessages.parse("<gold><bold>Select Kit</bold></gold> <dark_gray>("
                         + team.displayName() + ")</dark_gray>")
         );
@@ -91,7 +97,24 @@ public final class KitSelectorGui implements InventoryHolder {
             @NotNull KitSelectionTracker tracker,
             @NotNull CustomItemRegistry itemRegistry
     ) {
-        KitSelectorGui gui = new KitSelectorGui(player, arena, team, kitManager, tracker, itemRegistry);
+        Objects.requireNonNull(itemRegistry, "itemRegistry");
+        KitLoadoutApplier applier = new KitLoadoutApplier(
+                new NamespacedKey("battlebox1920", "locked_armor"),
+                itemRegistry,
+                new CustomItemFactory(itemRegistry)
+        );
+        open(player, arena, team, kitManager, tracker, applier);
+    }
+
+    public static void open(
+            @NotNull Player player,
+            @Nullable ArenaDefinition arena,
+            @NotNull TeamColor team,
+            @NotNull KitManager kitManager,
+            @NotNull KitSelectionTracker tracker,
+            @NotNull KitLoadoutApplier loadoutApplier
+    ) {
+        KitSelectorGui gui = new KitSelectorGui(player, arena, team, kitManager, tracker, loadoutApplier);
         player.openInventory(gui.inventory);
     }
 
@@ -164,32 +187,104 @@ public final class KitSelectorGui implements InventoryHolder {
         inventory.clear();
         slotToKitId.clear();
 
-        ItemStack border = new ItemStack(team.glassPaneMaterial());
-        ItemMeta borderMeta = border.getItemMeta();
-        borderMeta.displayName(SetupMessages.guiText("<gray> </gray>"));
-        border.setItemMeta(borderMeta);
-        for (int i = 0; i < SIZE; i++) {
-            if (i < 9 || i >= 18 || i == 9 || i == 17) {
-                inventory.setItem(i, border);
+        List<KitDefinition> kits = List.copyOf(kitManager.allKits());
+        BaseLoadoutConfig baseLoadout = kitManager.baseLoadout();
+        int visibleRows = Math.min(rows, kits.size());
+
+        for (int row = 0; row < visibleRows; row++) {
+            KitDefinition kit = kits.get(row);
+            int base = row * COLUMNS;
+            for (int col = 0; col < COLUMNS; col++) {
+                slotToKitId.put(base + col, kit.id());
+            }
+
+            Optional<UUID> ownerOpt = tracker.getKitOwner(team, kit.id());
+            boolean selectedByViewer = ownerOpt.map(id -> id.equals(viewer.getUniqueId())).orElse(false);
+
+            inventory.setItem(base, buildStatusHead(ownerOpt, selectedByViewer));
+            inventory.setItem(base + 1, buildKitIcon(kit, ownerOpt, selectedByViewer));
+            inventory.setItem(base + 2, buildDividerPane(selectedByViewer));
+
+            List<KitItemEntry> entries = kit.items();
+            int previewSlotCount = (PREVIEW_END_COL - PREVIEW_START_COL) + 1;
+            for (int i = 0; i < Math.min(entries.size(), previewSlotCount); i++) {
+                ItemStack preview = loadoutApplier.createKitItemStack(entries.get(i), baseLoadout);
+                if (!preview.isEmpty()) {
+                    inventory.setItem(base + PREVIEW_START_COL + i, preview);
+                }
             }
         }
 
-        List<KitDefinition> kits = List.copyOf(kitManager.allKits());
-        for (int i = 0; i < Math.min(kits.size(), KIT_SLOTS.length); i++) {
-            KitDefinition kit = kits.get(i);
-            int slot = KIT_SLOTS[i];
-            slotToKitId.put(slot, kit.id());
-            inventory.setItem(slot, buildKitIcon(kit));
+        if (visibleRows < rows) {
+            ItemStack filler = createPane(Material.BLACK_STAINED_GLASS_PANE, "<dark_gray> </dark_gray>", List.of());
+            for (int row = visibleRows; row < rows; row++) {
+                int base = row * COLUMNS;
+                for (int col = 0; col < COLUMNS; col++) {
+                    inventory.setItem(base + col, filler);
+                }
+            }
         }
     }
 
-    private @NotNull ItemStack buildKitIcon(@NotNull KitDefinition kit) {
-        Optional<UUID> ownerOpt = tracker.getKitOwner(team, kit.id());
-        boolean selectedByViewer = ownerOpt.map(id -> id.equals(viewer.getUniqueId())).orElse(false);
-        boolean takenByTeammate = ownerOpt.isPresent() && !selectedByViewer;
+    private @NotNull ItemStack buildStatusHead(@NotNull Optional<UUID> ownerOpt, boolean selectedByViewer) {
+        if (ownerOpt.isEmpty()) {
+            return createPane(
+                    Material.GRAY_STAINED_GLASS_PANE,
+                    "<gray>Unclaimed</gray>",
+                    List.of(SetupMessages.guiText("<yellow>Click anywhere on this row to select</yellow>"))
+            );
+        }
+        UUID ownerId = ownerOpt.get();
+        String ownerName = resolvePlayerName(ownerId);
+        ItemStack head = new ItemStack(Material.PLAYER_HEAD);
+        if (head.getItemMeta() instanceof SkullMeta meta) {
+            meta.setOwningPlayer(Bukkit.getOfflinePlayer(ownerId));
+            if (selectedByViewer) {
+                meta.displayName(SetupMessages.guiText("<green>Selected by <player></green>",
+                        Placeholder.unparsed("player", ownerName)));
+                meta.lore(List.of(SetupMessages.guiText("<gray>Your active kit for this round</gray>")));
+            } else {
+                meta.displayName(SetupMessages.guiText("<yellow>Taken by <player></yellow>",
+                        Placeholder.unparsed("player", ownerName)));
+                meta.lore(List.of(SetupMessages.guiText("<gray>Claimed by a teammate</gray>")));
+            }
+            head.setItemMeta(meta);
+        }
+        return head;
+    }
 
-        Material iconMat = takenByTeammate ? Material.BARRIER : kit.icon();
-        ItemStack stack = new ItemStack(iconMat);
+    private @NotNull ItemStack buildDividerPane(boolean selectedByViewer) {
+        return createPane(
+                selectedByViewer ? Material.LIME_STAINED_GLASS_PANE : Material.BLACK_STAINED_GLASS_PANE,
+                "<dark_gray> </dark_gray>",
+                List.of()
+        );
+    }
+
+    private static @NotNull ItemStack createPane(
+            @NotNull Material material,
+            @NotNull String name,
+            @NotNull List<Component> lore
+    ) {
+        ItemStack pane = new ItemStack(material);
+        ItemMeta meta = pane.getItemMeta();
+        if (meta != null) {
+            meta.displayName(SetupMessages.guiText(name));
+            if (!lore.isEmpty()) {
+                meta.lore(lore);
+            }
+            pane.setItemMeta(meta);
+        }
+        return pane;
+    }
+
+    private @NotNull ItemStack buildKitIcon(
+            @NotNull KitDefinition kit,
+            @NotNull Optional<UUID> ownerOpt,
+            boolean selectedByViewer
+    ) {
+        boolean takenByTeammate = ownerOpt.isPresent() && !selectedByViewer;
+        ItemStack stack = new ItemStack(kit.icon());
         ItemMeta meta = stack.getItemMeta();
         meta.displayName(SetupMessages.guiText(kit.displayName()));
 
@@ -198,28 +293,16 @@ public final class KitSelectorGui implements InventoryHolder {
             lore.add(SetupMessages.guiText(kit.description()));
         }
         lore.add(Component.empty());
-        for (KitItemEntry entry : kit.items()) {
-            if (entry.isCustomItem()) {
-                String label = itemRegistry.find(entry.customItemId())
-                        .map(CustomItemDefinition::displayName)
-                        .orElse(entry.customItemId());
-                lore.add(SetupMessages.guiText("<dark_gray>•</dark_gray> <white>" + entry.amount() + "x </white>" + label));
-            } else if (entry.material() != null) {
-                lore.add(SetupMessages.guiText("<dark_gray>•</dark_gray> <white>" + entry.amount() + "x "
-                        + formatMaterialName(entry.material()) + "</white>"));
-            }
-        }
-        lore.add(Component.empty());
 
         if (selectedByViewer) {
-            lore.add(SetupMessages.guiText("<green><bold>✔ Selected by You</bold></green>"));
+            lore.add(SetupMessages.guiText("<green><bold>Selected</bold></green>"));
             meta.setEnchantmentGlintOverride(true);
         } else if (takenByTeammate) {
             String ownerName = resolvePlayerName(ownerOpt.get());
-            lore.add(SetupMessages.guiText("<red><bold>✘ Taken by <player></bold></red>",
+            lore.add(SetupMessages.guiText("<red><bold>Taken</bold></red> <dark_gray>(</dark_gray><yellow><player></yellow><dark_gray>)</dark_gray>",
                     Placeholder.unparsed("player", ownerName)));
         } else {
-            lore.add(SetupMessages.guiText("<yellow>Click to select this kit!</yellow>"));
+            lore.add(SetupMessages.guiText("<yellow>Click to Select</yellow>"));
         }
 
         meta.lore(lore);
@@ -244,23 +327,5 @@ public final class KitSelectorGui implements InventoryHolder {
         }
         String offlineName = Bukkit.getOfflinePlayer(uuid).getName();
         return offlineName != null ? offlineName : "Teammate";
-    }
-
-    private static @NotNull String formatMaterialName(@NotNull Material mat) {
-        String lower = mat.name().toLowerCase().replace('_', ' ');
-        StringBuilder sb = new StringBuilder(lower.length());
-        boolean capNext = true;
-        for (char c : lower.toCharArray()) {
-            if (c == ' ') {
-                sb.append(c);
-                capNext = true;
-            } else if (capNext) {
-                sb.append(Character.toUpperCase(c));
-                capNext = false;
-            } else {
-                sb.append(c);
-            }
-        }
-        return sb.toString();
     }
 }

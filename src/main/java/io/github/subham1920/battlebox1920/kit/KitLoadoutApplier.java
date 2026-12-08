@@ -90,8 +90,17 @@ public final class KitLoadoutApplier {
         inv.setLeggings(createLockedArmorPiece(Material.LEATHER_LEGGINGS, color, baseLoadout.unbreakable()));
         inv.setBoots(createLockedArmorPiece(Material.LEATHER_BOOTS, color, baseLoadout.unbreakable()));
 
-        // Base loadout: melee weapon, center-breaking tool, and 64x center blocks
-        inv.addItem(createVanillaItem(baseLoadout.meleeWeapon(), 1, null, Map.of(), baseLoadout.unbreakable()));
+        // Base loadout: melee weapon (unless kit provides a sword override), center tool, and 64x team blocks
+        boolean hasKitSword = false;
+        for (KitItemEntry entry : kit.items()) {
+            if (!entry.isCustomItem() && entry.material() != null && entry.material().name().endsWith("_SWORD")) {
+                hasKitSword = true;
+                break;
+            }
+        }
+        if (!hasKitSword) {
+            inv.addItem(createVanillaItem(baseLoadout.meleeWeapon(), 1, null, Map.of(), baseLoadout.unbreakable()));
+        }
         inv.addItem(createCenterTool(centerMaterial, baseLoadout.toolEfficiencyLevel(), baseLoadout.unbreakable()));
 
         Material centerBlock = centerMaterial == CenterMaterialType.WOOL
@@ -99,25 +108,74 @@ public final class KitLoadoutApplier {
                 : team.concreteMaterial();
         inv.addItem(new ItemStack(centerBlock, Math.clamp(baseLoadout.centerBlocksAmount(), 1, 64)));
 
-        // Kit items
+        // Kit items (equipping armor overrides onto their armor slots)
         for (KitItemEntry entry : kit.items()) {
-            if (entry.isCustomItem()) {
-                CustomItemDefinition def = itemRegistry.find(entry.customItemId()).orElse(null);
-                if (def != null) {
-                    inv.addItem(itemFactory.createItem(def, entry.amount()));
-                }
-            } else if (entry.material() != null) {
-                inv.addItem(createVanillaItem(
-                        entry.material(),
-                        entry.amount(),
-                        entry.displayName(),
-                        entry.enchantments(),
-                        baseLoadout.unbreakable()
-                ));
+            ItemStack stack = createKitItemStack(entry, baseLoadout);
+            if (stack.isEmpty()) {
+                continue;
+            }
+            if (!equipArmorOverrideIfApplicable(inv, stack)) {
+                inv.addItem(stack);
             }
         }
 
         player.updateInventory();
+    }
+
+    /**
+     * Builds the actual {@link ItemStack} represented by {@code entry} for loadout granting
+     * and GUI item preview display.
+     */
+    public @NotNull ItemStack createKitItemStack(
+            @NotNull KitItemEntry entry,
+            @NotNull BaseLoadoutConfig baseLoadout
+    ) {
+        Objects.requireNonNull(entry, "entry");
+        Objects.requireNonNull(baseLoadout, "baseLoadout");
+        if (entry.isCustomItem()) {
+            CustomItemDefinition def = itemRegistry.find(entry.customItemId()).orElse(null);
+            return def != null ? itemFactory.createItem(def, entry.amount()) : ItemStack.empty();
+        }
+        if (entry.material() != null) {
+            return createVanillaItem(
+                    entry.material(),
+                    entry.amount(),
+                    entry.displayName(),
+                    entry.enchantments(),
+                    baseLoadout.unbreakable()
+            );
+        }
+        return ItemStack.empty();
+    }
+
+    private boolean equipArmorOverrideIfApplicable(@NotNull PlayerInventory inv, @NotNull ItemStack stack) {
+        String typeName = stack.getType().name();
+        if (typeName.endsWith("_HELMET")) {
+            inv.setHelmet(lockArmorPiece(stack));
+            return true;
+        }
+        if (typeName.endsWith("_CHESTPLATE")) {
+            inv.setChestplate(lockArmorPiece(stack));
+            return true;
+        }
+        if (typeName.endsWith("_LEGGINGS")) {
+            inv.setLeggings(lockArmorPiece(stack));
+            return true;
+        }
+        if (typeName.endsWith("_BOOTS")) {
+            inv.setBoots(lockArmorPiece(stack));
+            return true;
+        }
+        return false;
+    }
+
+    private @NotNull ItemStack lockArmorPiece(@NotNull ItemStack piece) {
+        ItemMeta meta = piece.getItemMeta();
+        if (meta != null) {
+            meta.getPersistentDataContainer().set(lockedArmorKey, PersistentDataType.BYTE, (byte) 1);
+            piece.setItemMeta(meta);
+        }
+        return piece;
     }
 
     private @NotNull ItemStack createLockedArmorPiece(

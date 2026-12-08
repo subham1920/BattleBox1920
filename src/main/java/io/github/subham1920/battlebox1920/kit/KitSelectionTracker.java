@@ -29,6 +29,7 @@ public final class KitSelectionTracker {
     private final EnumMap<TeamColor, Map<String, UUID>> claimedByTeam = new EnumMap<>(TeamColor.class);
     private final ConcurrentHashMap<UUID, String> playerSelections = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, TeamColor> playerTeams = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, String> previousSelections = new ConcurrentHashMap<>();
 
     public KitSelectionTracker(@NotNull KitManager kitManager) {
         this.kitManager = Objects.requireNonNull(kitManager, "kitManager");
@@ -71,6 +72,7 @@ public final class KitSelectionTracker {
             teamMap.put(normalized, player);
             playerSelections.put(player, normalized);
             playerTeams.put(player, team);
+            previousSelections.put(player, normalized);
             return SelectionResult.SELECTED;
         }
     }
@@ -100,6 +102,7 @@ public final class KitSelectionTracker {
                     teamMap.put(kit.id(), player);
                     playerSelections.put(player, kit.id());
                     playerTeams.put(player, team);
+                    previousSelections.put(player, kit.id());
                     return Optional.of(kit);
                 }
             }
@@ -108,8 +111,63 @@ public final class KitSelectionTracker {
             fallback.ifPresent(kit -> {
                 playerSelections.put(player, kit.id());
                 playerTeams.put(player, team);
+                previousSelections.put(player, kit.id());
             });
             return fallback;
+        }
+    }
+
+    /**
+     * Pre-assigns an available kit to every player on {@code team} when {@code KIT_SELECTION}
+     * begins. Prefers each player's previous-round kit when available, otherwise assigns the
+     * first unclaimed kit defined in {@code kits.yml}.
+     */
+    public void preAssignDefaultKits(@NotNull TeamColor team, @NotNull java.util.Collection<UUID> players) {
+        Objects.requireNonNull(team, "team");
+        Objects.requireNonNull(players, "players");
+        synchronized (lock) {
+            Map<String, UUID> teamMap = claimedByTeam.get(team);
+            for (UUID owner : teamMap.values()) {
+                playerSelections.remove(owner);
+                playerTeams.remove(owner);
+            }
+            teamMap.clear();
+
+            java.util.List<UUID> unassigned = new java.util.ArrayList<>(players.size());
+            for (UUID player : players) {
+                if (player == null) {
+                    continue;
+                }
+                releasePreviousLocked(player);
+                String preferred = previousSelections.get(player);
+                if (preferred != null && kitManager.findKit(preferred).isPresent() && !teamMap.containsKey(preferred)) {
+                    teamMap.put(preferred, player);
+                    playerSelections.put(player, preferred);
+                    playerTeams.put(player, team);
+                } else {
+                    unassigned.add(player);
+                }
+            }
+
+            for (UUID player : unassigned) {
+                boolean assigned = false;
+                for (KitDefinition kit : kitManager.allKits()) {
+                    if (!teamMap.containsKey(kit.id())) {
+                        teamMap.put(kit.id(), player);
+                        playerSelections.put(player, kit.id());
+                        playerTeams.put(player, team);
+                        previousSelections.put(player, kit.id());
+                        assigned = true;
+                        break;
+                    }
+                }
+                if (!assigned) {
+                    kitManager.defaultKit().ifPresent(kit -> {
+                        playerSelections.put(player, kit.id());
+                        playerTeams.put(player, team);
+                    });
+                }
+            }
         }
     }
 
@@ -152,6 +210,7 @@ public final class KitSelectionTracker {
             }
             playerSelections.clear();
             playerTeams.clear();
+            previousSelections.clear();
         }
     }
 
