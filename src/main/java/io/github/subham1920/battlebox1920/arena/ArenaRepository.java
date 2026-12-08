@@ -4,6 +4,7 @@ import io.github.subham1920.battlebox1920.config.CenterMaterialType;
 import io.github.subham1920.battlebox1920.config.GameModeType;
 import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -64,7 +65,13 @@ public final class ArenaRepository {
 
     public @Nullable ArenaDefinition loadFile(@NotNull Path file) {
         Objects.requireNonNull(file, "file");
-        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file.toFile());
+        YamlConfiguration yaml = new YamlConfiguration();
+        try {
+            yaml.load(file.toFile());
+        } catch (IOException | InvalidConfigurationException ex) {
+            errorLogger().log("loading malformed arena YAML file " + file, ex);
+            return null;
+        }
         String fallbackId = stripYmlExtension(file.getFileName().toString());
         String id = sanitizeId(yaml.getString("id", fallbackId));
         if (id.isEmpty()) {

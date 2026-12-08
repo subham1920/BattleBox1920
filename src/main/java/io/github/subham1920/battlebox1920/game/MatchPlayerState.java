@@ -26,7 +26,7 @@ public final class MatchPlayerState {
             @NotNull Location location,
             @NotNull ItemStack[] storage,
             @NotNull ItemStack[] armor,
-            @NotNull ItemStack offhand,
+            @Nullable ItemStack offhand,
             @NotNull GameMode gameMode,
             boolean allowFlight,
             boolean flying,
@@ -36,6 +36,23 @@ public final class MatchPlayerState {
             float exp,
             int level
     ) {
+        public static @NotNull PlayerSnapshot symbolic(@NotNull GameMode mode) {
+            return new PlayerSnapshot(
+                    new Location(null, 0.0, 64.0, 0.0),
+                    new ItemStack[0],
+                    new ItemStack[0],
+                    null,
+                    mode,
+                    false,
+                    false,
+                    20.0,
+                    20,
+                    5.0f,
+                    0.0f,
+                    0
+            );
+        }
+
         public static @NotNull PlayerSnapshot capture(@NotNull Player player) {
             return new PlayerSnapshot(
                     player.getLocation().clone(),
@@ -60,17 +77,30 @@ public final class MatchPlayerState {
             player.setVelocity(new Vector(0.0, 0.0, 0.0));
         }
 
-        public void restoreTo(@NotNull Player player) {
-            player.setInvulnerable(true);
+        public static void clearTransientEffects(@NotNull Player player) {
             player.setFallDistance(0.0f);
             player.setFireTicks(0);
-            player.setVelocity(new Vector(0.0, 0.0, 0.0));
+            player.setAbsorptionAmount(0.0);
+            player.setArrowsInBody(0);
+            player.setGlowing(false);
+            player.setFreezeTicks(0);
+            player.setVisualFire(false);
             player.getActivePotionEffects().forEach(effect -> player.removePotionEffect(effect.getType()));
+        }
+
+        public void restoreTo(@NotNull Player player) {
+            player.setInvulnerable(true);
+            clearTransientEffects(player);
+            player.setVelocity(new Vector(0.0, 0.0, 0.0));
 
             player.getInventory().clear();
             player.getInventory().setStorageContents(cloneItems(storage));
             player.getInventory().setArmorContents(cloneItems(armor));
-            player.getInventory().setItemInOffHand(offhand.clone());
+            if (offhand != null) {
+                player.getInventory().setItemInOffHand(offhand.clone());
+            } else {
+                player.getInventory().setItemInOffHand(null);
+            }
 
             player.setGameMode(gameMode);
             player.setAllowFlight(allowFlight);

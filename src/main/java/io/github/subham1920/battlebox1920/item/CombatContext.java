@@ -35,6 +35,15 @@ public interface CombatContext {
         return false;
     }
 
+    /**
+     * Returns {@code true} if projectile/TimedOrb effects belonging to {@code arenaId} are allowed
+     * to trigger right now (always {@code true} outside running matches, and only during
+     * {@code ACTIVE} when inside a live match).
+     */
+    default boolean isArenaCombatActive(@Nullable String arenaId) {
+        return true;
+    }
+
     default boolean canUseCustomItems(@NotNull Player player) {
         Objects.requireNonNull(player, "player");
         return player.getGameMode() != GameMode.SPECTATOR && !isSpectating(player.getUniqueId());

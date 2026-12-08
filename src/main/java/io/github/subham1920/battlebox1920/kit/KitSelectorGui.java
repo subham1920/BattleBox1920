@@ -311,7 +311,7 @@ public final class KitSelectorGui implements InventoryHolder {
         return stack;
     }
 
-    private static void refreshAllViewersForTeam(@NotNull TeamColor team) {
+    public static void refreshAllViewersForTeam(@NotNull TeamColor team) {
         for (Player online : Bukkit.getOnlinePlayers()) {
             if (online.getOpenInventory().getTopInventory().getHolder() instanceof KitSelectorGui openGui
                     && openGui.team() == team) {

@@ -80,7 +80,13 @@ public final class MessageManager {
             return new MessageManager(defaultYaml, defaultYaml);
         }
 
-        YamlConfiguration loaded = YamlConfiguration.loadConfiguration(targetFile.toFile());
+        YamlConfiguration loaded = new YamlConfiguration();
+        try {
+            loaded.load(targetFile.toFile());
+        } catch (IOException | org.bukkit.configuration.InvalidConfigurationException ex) {
+            (logger != null ? new ErrorLogger(logger) : ErrorLogger.global())
+                    .log("loading messages.yml (falling back to defaults)", ex);
+        }
         boolean addedMissing = mergeMissingDefaults(loaded, defaultYaml);
         if (addedMissing) {
             try {
@@ -187,11 +193,17 @@ public final class MessageManager {
         return new YamlConfiguration();
     }
 
-    private static @NotNull YamlConfiguration loadYaml(@NotNull InputStream stream) {
-        try (Reader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
-            return YamlConfiguration.loadConfiguration(reader);
-        } catch (IOException ex) {
+    private static @NotNull YamlConfiguration loadYaml(@Nullable InputStream stream) {
+        if (stream == null) {
             return new YamlConfiguration();
         }
+        YamlConfiguration yaml = new YamlConfiguration();
+        try (Reader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+            yaml.load(reader);
+        } catch (IOException | org.bukkit.configuration.InvalidConfigurationException ex) {
+            ErrorLogger.global().log("parsing YAML stream (using empty fallback)", ex);
+            return new YamlConfiguration();
+        }
+        return yaml;
     }
 }

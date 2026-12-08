@@ -34,7 +34,8 @@ public final class ConfigLoader {
     public @NotNull BattleBoxConfig load(@NotNull InputStream inputStream) {
         Objects.requireNonNull(inputStream, "inputStream");
         try (Reader reader = new InputStreamReader(inputStream, StandardCharsets.UTF_8)) {
-            YamlConfiguration yaml = YamlConfiguration.loadConfiguration(reader);
+            YamlConfiguration yaml = new YamlConfiguration();
+            yaml.load(reader);
             return load(yaml);
         } catch (Exception ex) {
             if (logger != null) {

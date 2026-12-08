@@ -72,12 +72,8 @@ public final class StatsGui implements InventoryHolder {
             }
         }
 
-        double winRate = stats.matchesPlayed() > 0
-                ? (stats.matchWins() * 100.0) / stats.matchesPlayed()
-                : 0.0;
-        double kdRatio = stats.deaths() > 0
-                ? (double) stats.kills() / stats.deaths()
-                : stats.kills();
+        double winRate = stats.winRatePercent();
+        double kdRatio = stats.kdRatio();
         String favKit = (stats.favoriteKit() != null && !stats.favoriteKit().isBlank())
                 ? stats.favoriteKit()
                 : "None";

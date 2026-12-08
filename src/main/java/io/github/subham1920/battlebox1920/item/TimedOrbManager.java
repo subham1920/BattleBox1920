@@ -30,9 +30,13 @@ public final class TimedOrbManager {
     private static final String GLOBAL_ARENA_KEY = "__global__";
     private static final int TICK_PERIOD = 2;
 
-    private final FoliaScheduler scheduler;
+    private final @Nullable FoliaScheduler scheduler;
     private final ConcurrentHashMap<String, Set<ActiveTimedOrb>> activeByArena = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, AtomicLong> arenaEpochs = new ConcurrentHashMap<>();
+
+    public TimedOrbManager() {
+        this.scheduler = null;
+    }
 
     public TimedOrbManager(@NotNull FoliaScheduler scheduler) {
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
@@ -61,7 +65,7 @@ public final class TimedOrbManager {
         Objects.requireNonNull(combatContext, "combatContext");
 
         World world = impactLocation.getWorld();
-        if (world == null) {
+        if (world == null || scheduler == null) {
             return;
         }
 
@@ -88,7 +92,7 @@ public final class TimedOrbManager {
             AtomicInteger elapsedTicks = new AtomicInteger(0);
             ScheduledTask task = scheduler.runAtLocationTimer(anchor, scheduledTask -> {
                 try {
-                    if (epochFor(key).get() != expectedEpoch || !marker.isValid()) {
+                    if (!shouldExecuteTick(key, expectedEpoch, arenaId, combatContext) || !marker.isValid()) {
                         cleanupEntry(entry);
                         scheduledTask.cancel();
                         return;
@@ -101,7 +105,9 @@ public final class TimedOrbManager {
                     if (elapsed >= fuseTicks) {
                         cleanupEntry(entry);
                         scheduledTask.cancel();
-                        ItemEffectExecutor.triggerAreaOfEffect(def, anchor, throwerUuid, null, combatContext);
+                        if (shouldExecuteTick(key, expectedEpoch, arenaId, combatContext)) {
+                            ItemEffectExecutor.triggerAreaOfEffect(def, anchor, throwerUuid, null, combatContext);
+                        }
                     }
                 } catch (Throwable t) {
                     ErrorLogger.global().log("ticking TimedOrb " + def.id() + " in " + key, t);
@@ -137,7 +143,11 @@ public final class TimedOrbManager {
         }
         for (ActiveTimedOrb entry : set) {
             entry.cancelTaskOnly();
-            scheduler.runAtLocation(entry.anchor, entry::removeMarker);
+            if (scheduler != null) {
+                scheduler.runAtLocation(entry.anchor, entry::removeMarker);
+            } else {
+                entry.removeMarker();
+            }
         }
     }
 
@@ -159,6 +169,26 @@ public final class TimedOrbManager {
 
     private @NotNull AtomicLong epochFor(@NotNull String key) {
         return arenaEpochs.computeIfAbsent(key, ignored -> new AtomicLong(0L));
+    }
+
+    /**
+     * Checks both epoch continuity (invalidated on round/match end) and combat phase state
+     * so Timed Orbs scheduled right before round end cannot detonate afterward.
+     */
+    public boolean shouldExecuteTick(
+            @NotNull String arenaKey,
+            long expectedEpoch,
+            @Nullable String arenaId,
+            @NotNull CombatContext combatContext
+    ) {
+        if (epochFor(arenaKey).get() != expectedEpoch) {
+            return false;
+        }
+        return arenaId == null || combatContext.isArenaCombatActive(arenaId);
+    }
+
+    public long currentEpoch(@NotNull String arenaId) {
+        return epochFor(arenaId == null || arenaId.isBlank() ? GLOBAL_ARENA_KEY : arenaId).get();
     }
 
     private void cleanupEntry(@NotNull ActiveTimedOrb entry) {

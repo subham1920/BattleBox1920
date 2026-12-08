@@ -27,4 +27,18 @@ public record PlayerStats(
         Objects.requireNonNull(uuid, "uuid");
         Objects.requireNonNull(lastKnownName, "lastKnownName");
     }
+
+    /**
+     * Returns K/D ratio, returning {@code 0.0} when {@code deaths == 0} to avoid division by zero.
+     */
+    public double kdRatio() {
+        return deaths > 0 ? (double) kills / deaths : 0.0;
+    }
+
+    /**
+     * Returns match win percentage ({@code 0.0} to {@code 100.0}), or {@code 0.0} when {@code matchesPlayed == 0}.
+     */
+    public double winRatePercent() {
+        return matchesPlayed > 0 ? (matchWins * 100.0) / matchesPlayed : 0.0;
+    }
 }

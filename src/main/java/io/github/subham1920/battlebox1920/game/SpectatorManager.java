@@ -73,6 +73,11 @@ public final class SpectatorManager {
         spectator.setHealth(maxHealth);
         spectator.setFoodLevel(20);
         spectator.setSaturation(20.0f);
+        spectator.setAbsorptionAmount(0.0);
+        spectator.setArrowsInBody(0);
+        spectator.setGlowing(false);
+        spectator.setFreezeTicks(0);
+        spectator.setVisualFire(false);
         spectator.setFireTicks(0);
         spectator.getActivePotionEffects().forEach(effect -> spectator.removePotionEffect(effect.getType()));
 
@@ -95,16 +100,18 @@ public final class SpectatorManager {
             }
             boolean otherSpectating = spectators.contains(otherId);
             spectator.showPlayer(plugin, other);
-            scheduler.runForEntity(other, () -> {
-                if (!other.isOnline() || !spectator.isOnline()) {
-                    return;
-                }
-                if (otherSpectating) {
-                    other.showPlayer(plugin, spectator);
-                } else {
-                    other.hidePlayer(plugin, spectator);
-                }
-            }, null);
+            if (plugin.isEnabled()) {
+                scheduler.runForEntity(other, () -> {
+                    if (!other.isOnline() || !spectator.isOnline()) {
+                        return;
+                    }
+                    if (otherSpectating) {
+                        other.showPlayer(plugin, spectator);
+                    } else {
+                        other.hidePlayer(plugin, spectator);
+                    }
+                }, null);
+            }
         }
     }
 
@@ -168,11 +175,15 @@ public final class SpectatorManager {
                 continue;
             }
             player.showPlayer(plugin, other);
-            scheduler.runForEntity(other, () -> {
-                if (other.isOnline() && player.isOnline()) {
-                    other.showPlayer(plugin, player);
-                }
-            }, null);
+            if (plugin.isEnabled()) {
+                scheduler.runForEntity(other, () -> {
+                    if (other.isOnline() && player.isOnline()) {
+                        other.showPlayer(plugin, player);
+                    }
+                }, null);
+            } else if (!io.github.subham1920.battlebox1920.core.PlatformSupport.isFolia()) {
+                other.showPlayer(plugin, player);
+            }
         }
     }
 }

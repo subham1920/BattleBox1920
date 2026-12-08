@@ -143,6 +143,11 @@ public final class CustomItemListener implements Listener {
         BlockFace hitFace = event.getHitBlockFace();
         CombatContext context = combatContextSupplier.get();
 
+        if (!context.isArenaCombatActive(arenaId)) {
+            snowball.remove();
+            return;
+        }
+
         if (def.type() == CustomItemType.ORB) {
             ItemEffectExecutor.triggerAreaOfEffect(def, impact, throwerUuid, snowball, context);
         } else if (def.type() == CustomItemType.TIMED_ORB) {

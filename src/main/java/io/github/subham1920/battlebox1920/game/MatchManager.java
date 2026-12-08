@@ -315,6 +315,18 @@ public final class MatchManager implements CombatContext {
     }
 
     @Override
+    public boolean isArenaCombatActive(@Nullable String arenaId) {
+        if (arenaId == null || arenaId.isBlank()) {
+            return true;
+        }
+        BattleBoxMatch match = matchesByArena.get(arenaId);
+        if (match == null || !match.isRunningMatch()) {
+            return true;
+        }
+        return match.state() == MatchState.ACTIVE;
+    }
+
+    @Override
     public boolean canUseCustomItems(@NotNull Player player) {
         if (player.getGameMode() == GameMode.SPECTATOR) {
             return false;
