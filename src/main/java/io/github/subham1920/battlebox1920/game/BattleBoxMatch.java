@@ -13,6 +13,7 @@ import io.github.subham1920.battlebox1920.arena.TeamColor;
 import io.github.subham1920.battlebox1920.arena.reset.ArenaResetStrategy;
 import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
 import io.github.subham1920.battlebox1920.config.GameModeType;
+import io.github.subham1920.battlebox1920.config.MessageManager;
 import io.github.subham1920.battlebox1920.config.ScoreboardConfig;
 import io.github.subham1920.battlebox1920.config.ServerMode;
 import io.github.subham1920.battlebox1920.config.TabConfig;
@@ -321,9 +322,10 @@ public final class BattleBoxMatch {
                 "loading stats on join for " + player.getName()
         );
 
-        broadcast("<green><player></green> <gray>joined the match</gray> <dark_gray>("
-                        + playerCount() + "/" + maxPlayers() + ")</dark_gray>",
-                Placeholder.unparsed("player", player.getName()));
+        broadcastKey("match.joined",
+                Placeholder.unparsed("player", player.getName()),
+                Placeholder.unparsed("count", String.valueOf(playerCount())),
+                Placeholder.unparsed("max", String.valueOf(maxPlayers())));
 
         startTickerIfNeeded();
         if (state == MatchState.WAITING && playerStates.size() >= 2) {
@@ -359,8 +361,7 @@ public final class BattleBoxMatch {
                     }
                 }, null);
             }
-            broadcast("<yellow><player></yellow> <gray>left the match.</gray>",
-                    Placeholder.unparsed("player", player.getName()));
+            broadcastKey("match.left", Placeholder.unparsed("player", player.getName()));
 
             if (playerStates.isEmpty() || connectedPlayerCount() == 0) {
                 abortEmptyMatch();
@@ -371,12 +372,12 @@ public final class BattleBoxMatch {
                 state = MatchState.WAITING;
                 secondsLeft = 0;
                 totalPhaseSeconds = 0;
-                broadcast("<yellow>Not enough players — countdown cancelled.</yellow>");
+                broadcastKey("match.countdown-cancelled");
             } else if ((state == MatchState.KIT_SELECTION || state == MatchState.ACTIVE || state == MatchState.ROUND_END)
                     && startedWithMultipleTeams
                     && activeOrRejoinableTeamsCount() < 2) {
                 timedOrbManager.cancelAllForArena(arena.id());
-                broadcast("<yellow>All opposing players left — concluding match.</yellow>");
+                broadcastKey("match.match-ending-no-opponents");
                 endMatch();
             }
             refreshHud();
@@ -415,9 +416,9 @@ public final class BattleBoxMatch {
                 Duration.ofSeconds(rejoinCfg.graceSeconds())
         );
 
-        broadcast("<yellow><player></yellow> <gray>disconnected (<secs>s grace to rejoin).</gray>",
+        broadcastKey("match.disconnected-grace",
                 Placeholder.unparsed("player", player.getName()),
-                Placeholder.unparsed("secs", String.valueOf(rejoinCfg.graceSeconds())));
+                Placeholder.unparsed("seconds", String.valueOf(rejoinCfg.graceSeconds())));
 
         UUID playerUuid = player.getUniqueId();
         scheduler.runGlobalDelayed(() -> expireRejoin(playerUuid), Math.max(1L, rejoinCfg.graceSeconds()) * 20L);
@@ -460,7 +461,7 @@ public final class BattleBoxMatch {
                 }
                 spectatorManager.applySpectatorState(player, playerStates.keySet(), true);
                 hudManager.attachPlayer(player);
-                SetupMessages.send(player, "<aqua>Reconnected! You will spawn in the next round.</aqua>");
+                MessageManager.global().send(player, "match.reconnected-spectator");
             }, null)), "teleporting rejoining spectator in " + arena.id());
         } else if (state == MatchState.KIT_SELECTION) {
             TeamArenaData teamData = arena.teams().get(mp.team());
@@ -476,7 +477,7 @@ public final class BattleBoxMatch {
                 hotbarItems.giveKitSelectionHotbar(player);
                 hudManager.attachPlayer(player);
                 KitSelectorGui.open(player, arena, mp.team(), kitManager, kitTracker, itemRegistry);
-                SetupMessages.send(player, "<green>Reconnected to the match!</green>");
+                MessageManager.global().send(player, "match.reconnected-kit");
             }, null)), "teleporting rejoining kit-selection player in " + arena.id());
         } else {
             SpawnPoint spec = arena.spectatorSpawn();
@@ -487,11 +488,11 @@ public final class BattleBoxMatch {
                 }
                 spectatorManager.applySpectatorState(player, playerStates.keySet(), false);
                 hudManager.attachPlayer(player);
-                SetupMessages.send(player, "<green>Reconnected! Next round starting momentarily.</green>");
+                MessageManager.global().send(player, "match.reconnected-waiting");
             }, null)), "teleporting rejoining waiting player in " + arena.id());
         }
 
-        broadcast("<green><player></green> <gray>reconnected to the match.</gray>",
+        broadcastKey("match.reconnected-broadcast",
                 Placeholder.unparsed("player", player.getName()));
         refreshHud();
         notifySignUpdate();
@@ -510,7 +511,7 @@ public final class BattleBoxMatch {
         playerStates.remove(playerId);
         roster.remove(playerId);
         kitTracker.releasePlayer(playerId);
-        broadcast("<yellow><player></yellow> <gray>did not reconnect in time.</gray>",
+        broadcastKey("match.disconnected-timeout",
                 Placeholder.unparsed("player", mp.name()));
 
         if (playerStates.isEmpty() || connectedPlayerCount() == 0) {
@@ -521,7 +522,7 @@ public final class BattleBoxMatch {
                 && startedWithMultipleTeams
                 && activeOrRejoinableTeamsCount() < 2) {
             timedOrbManager.cancelAllForArena(arena.id());
-            broadcast("<yellow>All opposing players timed out — concluding match.</yellow>");
+            broadcastKey("match.match-ending-timeout");
             endMatch();
         }
         notifySignUpdate();
@@ -593,7 +594,7 @@ public final class BattleBoxMatch {
 
     public synchronized void openKitSelector(@NotNull Player player) {
         if (state != MatchState.KIT_SELECTION) {
-            SetupMessages.send(player, "<red>Kit selection is only available before a round begins.</red>");
+            MessageManager.global().send(player, "match.kit-only-before-round");
             return;
         }
         MatchPlayerState mp = playerStates.get(player.getUniqueId());
@@ -702,6 +703,7 @@ public final class BattleBoxMatch {
             }
         }
         spectatorManager.clearTracking();
+        hudManager.clearAll();
         roster.clear();
         state = MatchState.WAITING;
         notifySignUpdate();
@@ -716,6 +718,7 @@ public final class BattleBoxMatch {
             return;
         }
 
+        MessageManager msgs = MessageManager.global();
         switch (state) {
             case WAITING -> {
                 // Idle
@@ -727,8 +730,8 @@ public final class BattleBoxMatch {
                     if (secondsLeft <= 3 || secondsLeft == 5 || secondsLeft == 10) {
                         hudManager.showTitleAndSound(
                                 playerStates.values(),
-                                "<yellow><bold>" + secondsLeft + "</bold></yellow>",
-                                "<gray>Match starting soon</gray>",
+                                msgs.raw("match.countdown-title").replace("<seconds>", String.valueOf(secondsLeft)),
+                                msgs.raw("match.countdown-subtitle"),
                                 Sound.BLOCK_NOTE_BLOCK_PLING,
                                 1.0f
                         );
@@ -743,8 +746,8 @@ public final class BattleBoxMatch {
                     if (secondsLeft <= 3) {
                         hudManager.showTitleAndSound(
                                 playerStates.values(),
-                                "<aqua><bold>" + secondsLeft + "</bold></aqua>",
-                                "<gray>Gates opening soon!</gray>",
+                                msgs.raw("match.kit-phase-countdown-title").replace("<seconds>", String.valueOf(secondsLeft)),
+                                msgs.raw("match.kit-phase-countdown-subtitle"),
                                 Sound.BLOCK_NOTE_BLOCK_HAT,
                                 1.2f
                         );
@@ -862,10 +865,12 @@ public final class BattleBoxMatch {
         }
 
         String matchup = formatMatchupSummary();
-        broadcast("<aqua><bold>Round " + currentRound + "/" + totalRounds + "</bold></aqua> "
-                + (matchup.isEmpty() ? "" : "<dark_gray>|</dark_gray> " + matchup + " ")
-                + "<gray>— Choose your kit!</gray>");
-        broadcastRaw("<click:run_command:'/bb kit'><hover:show_text:'<yellow>Click to open the Kit Selector</yellow>'><yellow><bold>[Click to Re-open Kit Menu]</bold></yellow></hover></click>");
+        String matchupPart = matchup.isEmpty() ? "" : "<dark_gray>|</dark_gray> " + matchup + " ";
+        broadcastKey("match.round-start-chat",
+                Placeholder.unparsed("round", String.valueOf(currentRound)),
+                Placeholder.unparsed("total", String.valueOf(totalRounds)),
+                Placeholder.parsed("matchup", matchupPart));
+        broadcastKeyRaw("match.round-kit-reopen");
         refreshHud();
         notifySignUpdate();
     }
@@ -906,15 +911,18 @@ public final class BattleBoxMatch {
 
         Bukkit.getPluginManager().callEvent(new BattleBoxRoundStartEvent(arena, currentRound, totalRounds));
 
+        MessageManager msgs = MessageManager.global();
         String matchup = formatMatchupSummary();
         if (!matchup.isEmpty()) {
-            broadcast("<green><bold>Round " + currentRound + " Started!</bold></green> <dark_gray>|</dark_gray> " + matchup);
+            broadcastKey("match.round-active-chat",
+                    Placeholder.unparsed("round", String.valueOf(currentRound)),
+                    Placeholder.parsed("matchup", matchup));
         }
 
         hudManager.showTitleAndSound(
                 playerStates.values(),
-                "<green><bold>FIGHT!</bold></green>",
-                matchup.isEmpty() ? "<gray>Capture the 3x3 center!</gray>" : matchup,
+                msgs.raw("match.round-active-title"),
+                matchup.isEmpty() ? msgs.raw("match.round-active-subtitle-default") : matchup,
                 Sound.ENTITY_ENDER_DRAGON_GROWL,
                 1.2f
         );
@@ -973,25 +981,38 @@ public final class BattleBoxMatch {
                 fullCapture
         ));
 
+        MessageManager msgs = MessageManager.global();
         if (winningTeam != null) {
             String hex = winningTeam.textColor().asHexString();
+            String colorTag = "<color:" + hex + ">";
+            String winTitle = msgs.raw("match.round-win-title")
+                    .replace("<team_color>", colorTag)
+                    .replace("</team_color>", "</color>")
+                    .replace("<team_upper>", winningTeam.displayName().toUpperCase(java.util.Locale.ROOT));
+            String winSubtitle = msgs.raw("match.round-win-subtitle")
+                    .replace("<round>", String.valueOf(currentRound))
+                    .replace("<total>", String.valueOf(totalRounds));
             hudManager.showTitleAndSound(
                     playerStates.values(),
-                    "<color:" + hex + "><bold>" + winningTeam.displayName().toUpperCase() + " WINS ROUND!</bold></color>",
-                    "<gray>Round " + currentRound + " of " + totalRounds + "</gray>",
+                    winTitle,
+                    winSubtitle,
                     Sound.UI_TOAST_CHALLENGE_COMPLETE,
                     1.1f
             );
-            broadcast("<color:" + hex + "><bold>" + winningTeam.displayName() + "</bold></color> <green>won Round " + currentRound + "!</green>");
+            broadcastKey("match.round-win-chat",
+                    Placeholder.parsed("team_color", colorTag),
+                    Placeholder.unparsed("team", winningTeam.displayName()),
+                    Placeholder.unparsed("round", String.valueOf(currentRound)));
         } else {
             hudManager.showTitleAndSound(
                     playerStates.values(),
-                    "<yellow><bold>ROUND DRAW</bold></yellow>",
-                    "<gray>No strict majority in center</gray>",
+                    msgs.raw("match.round-draw-title"),
+                    msgs.raw("match.round-draw-subtitle"),
                     Sound.BLOCK_NOTE_BLOCK_BASS,
                     1.0f
             );
-            broadcast("<yellow>Round " + currentRound + " ended in a draw!</yellow>");
+            broadcastKey("match.round-draw-chat",
+                    Placeholder.unparsed("round", String.valueOf(currentRound)));
         }
         refreshHud();
         notifySignUpdate();
@@ -1029,27 +1050,35 @@ public final class BattleBoxMatch {
 
         Bukkit.getPluginManager().callEvent(new BattleBoxMatchEndEvent(arena, winningTeam, finalScores));
 
+        MessageManager msgs = MessageManager.global();
         if (winningTeam != null) {
             String hex = winningTeam.textColor().asHexString();
+            String colorTag = "<color:" + hex + ">";
+            String vicTitle = msgs.raw("match.match-victory-title")
+                    .replace("<team_color>", colorTag)
+                    .replace("</team_color>", "</color>")
+                    .replace("<team_upper>", winningTeam.displayName().toUpperCase(java.util.Locale.ROOT));
             hudManager.showTitleAndSound(
                     playerStates.values(),
-                    "<color:" + hex + "><bold>" + winningTeam.displayName().toUpperCase() + " VICTORY!</bold></color>",
-                    "<gold>Match Complete</gold>",
+                    vicTitle,
+                    msgs.raw("match.match-victory-subtitle"),
                     Sound.UI_TOAST_CHALLENGE_COMPLETE,
                     1.0f
             );
-            broadcast("<gold><bold>=== Match Results ===</bold></gold>");
-            broadcast("<gray>Winner:</gray> <color:" + hex + "><bold>" + winningTeam.displayName() + "</bold></color> <gold>("
-                    + teamScores.getOrDefault(winningTeam, 0) + " pts)</gold>");
+            broadcastKey("match.match-results-header");
+            broadcastKey("match.match-results-winner",
+                    Placeholder.parsed("team_color", colorTag),
+                    Placeholder.unparsed("team", winningTeam.displayName()),
+                    Placeholder.unparsed("points", String.valueOf(teamScores.getOrDefault(winningTeam, 0))));
         } else {
             hudManager.showTitleAndSound(
                     playerStates.values(),
-                    "<gold><bold>MATCH TIED!</bold></gold>",
-                    "<gray>Equal team scores</gray>",
+                    msgs.raw("match.match-tie-title"),
+                    msgs.raw("match.match-tie-subtitle"),
                     Sound.BLOCK_NOTE_BLOCK_CHIME,
                     1.1f
             );
-            broadcast("<gold><bold>=== Match Complete (Tie) ===</bold></gold>");
+            broadcastKey("match.match-results-tie");
         }
 
         List<MatchPlayerState> topPlayers = playerStates.values().stream()
@@ -1058,9 +1087,11 @@ public final class BattleBoxMatch {
                 .toList();
         for (int i = 0; i < topPlayers.size(); i++) {
             MatchPlayerState top = topPlayers.get(i);
-            broadcast("<yellow>#" + (i + 1) + "</yellow> <white><name></white> <dark_gray>-</dark_gray> <gold>"
-                            + top.matchPoints() + " pts</gold> <gray>(" + top.matchKills() + " kills)</gray>",
-                    Placeholder.unparsed("name", top.name()));
+            broadcastKey("match.match-results-top",
+                    Placeholder.unparsed("rank", String.valueOf(i + 1)),
+                    Placeholder.unparsed("name", top.name()),
+                    Placeholder.unparsed("points", String.valueOf(top.matchPoints())),
+                    Placeholder.unparsed("kills", String.valueOf(top.matchKills())));
         }
         refreshHud();
         notifySignUpdate();
@@ -1098,6 +1129,7 @@ public final class BattleBoxMatch {
                     }
                 }
                 spectatorManager.clearTracking();
+                hudManager.clearAll();
                 state = MatchState.WAITING;
                 currentRound = 0;
                 startedWithMultipleTeams = false;
@@ -1134,6 +1166,7 @@ public final class BattleBoxMatch {
                     }
                 }
                 spectatorManager.clearTracking();
+                hudManager.clearAll();
                 currentRound = 0;
                 if (playerStates.size() >= 2) {
                     state = MatchState.STARTING;
@@ -1201,20 +1234,31 @@ public final class BattleBoxMatch {
         );
     }
 
+    private void broadcastKey(@NotNull String key, net.kyori.adventure.text.minimessage.tag.resolver.TagResolver... resolvers) {
+        MessageManager msgs = MessageManager.global();
+        for (UUID uuid : playerStates.keySet()) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null && player.isOnline()) {
+                msgs.send(player, key, resolvers);
+            }
+        }
+    }
+
+    private void broadcastKeyRaw(@NotNull String key, net.kyori.adventure.text.minimessage.tag.resolver.TagResolver... resolvers) {
+        MessageManager msgs = MessageManager.global();
+        for (UUID uuid : playerStates.keySet()) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null && player.isOnline()) {
+                msgs.sendRaw(player, key, resolvers);
+            }
+        }
+    }
+
     private void broadcast(@NotNull String miniMessage, net.kyori.adventure.text.minimessage.tag.resolver.TagResolver... resolvers) {
         for (UUID uuid : playerStates.keySet()) {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null && player.isOnline()) {
                 SetupMessages.send(player, miniMessage, resolvers);
-            }
-        }
-    }
-
-    private void broadcastRaw(@NotNull String miniMessage, net.kyori.adventure.text.minimessage.tag.resolver.TagResolver... resolvers) {
-        for (UUID uuid : playerStates.keySet()) {
-            Player player = Bukkit.getPlayer(uuid);
-            if (player != null && player.isOnline()) {
-                SetupMessages.sendRaw(player, miniMessage, resolvers);
             }
         }
     }
@@ -1226,31 +1270,35 @@ public final class BattleBoxMatch {
     ) {
         ScoreCalculator calculator = new ScoreCalculator(configSupplier.get().rules());
         MatchPlayerState killerState = attributedKiller != null ? playerStates.get(attributedKiller) : null;
+        String victimColor = "<color:" + victimState.team().textColor().asHexString() + ">";
         if (killerState != null && killerState.team() != victimState.team()) {
             int killPts = calculator.killPoints(1);
             killerState.addKill(killPts);
             addTeamScore(killerState.team(), killPts);
-            broadcast("<color:" + victimState.team().textColor().asHexString() + "><victim></color> "
-                            + "<gray>was eliminated by</gray> "
-                            + "<color:" + killerState.team().textColor().asHexString() + "><killer></color> "
-                            + "<gold>(+" + killPts + " pts)</gold>",
+            String killerColor = "<color:" + killerState.team().textColor().asHexString() + ">";
+            broadcastKey("match.elimination-killed",
+                    Placeholder.parsed("victim_color", victimColor),
                     Placeholder.unparsed("victim", victimName),
-                    Placeholder.unparsed("killer", killerState.name()));
+                    Placeholder.parsed("killer_color", killerColor),
+                    Placeholder.unparsed("killer", killerState.name()),
+                    Placeholder.unparsed("points", String.valueOf(killPts)));
 
             Player killerPlayer = Bukkit.getPlayer(killerState.uuid());
             if (killerPlayer != null && killerPlayer.isOnline()) {
                 scheduler.runForEntity(killerPlayer, () -> {
                     if (killerPlayer.isOnline()) {
                         killerPlayer.playSound(killerPlayer.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.25f);
-                        killerPlayer.sendActionBar(SetupMessages.parse(
-                                "<gold><bold>+" + killPts + " pts</bold></gold> <dark_gray>|</dark_gray> <gray>Eliminated</gray> <red><victim></red>",
+                        killerPlayer.sendActionBar(MessageManager.global().formatRaw(
+                                "match.kill-actionbar",
+                                Placeholder.unparsed("points", String.valueOf(killPts)),
                                 Placeholder.unparsed("victim", victimName)
                         ));
                     }
                 }, null);
             }
         } else {
-            broadcast("<color:" + victimState.team().textColor().asHexString() + "><victim></color> <gray>was eliminated.</gray>",
+            broadcastKey("match.elimination-generic",
+                    Placeholder.parsed("victim_color", victimColor),
                     Placeholder.unparsed("victim", victimName));
         }
     }
@@ -1266,6 +1314,7 @@ public final class BattleBoxMatch {
         }
         playerStates.clear();
         spectatorManager.clearTracking();
+        hudManager.clearAll();
         roster.clear();
         kitTracker.clearAll();
         currentRound = 0;

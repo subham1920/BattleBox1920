@@ -114,6 +114,14 @@ public final class MatchSidebarRenderer {
         }
     }
 
+    public void clearByUuid(@NotNull UUID playerId) {
+        boards.remove(Objects.requireNonNull(playerId, "playerId"));
+    }
+
+    public void clearAll() {
+        boards.clear();
+    }
+
     public void clear(@NotNull Player player) {
         PlayerBoard removed = boards.remove(player.getUniqueId());
         if (PlatformSupport.isFolia()) {

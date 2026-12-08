@@ -303,6 +303,60 @@ class WorldImportManagerTest {
         assertTrue(result.message().contains(WorldImportManager.CHUNKER_URL));
     }
 
+    @Test
+    void detectsUncompressedBedrockFolderWithoutThrowingException() throws IOException {
+        Path arenasDir = tempDir.resolve("arenas");
+        Path serverWorldsDir = tempDir.resolve("server_worlds");
+        Path pluginWorldsDir = tempDir.resolve("plugin_worlds");
+        Files.createDirectories(arenasDir);
+        Files.createDirectories(serverWorldsDir);
+        Files.createDirectories(pluginWorldsDir);
+
+        Path bedrockFolder = pluginWorldsDir.resolve("bb_bedrock_map");
+        Files.createDirectories(bedrockFolder.resolve("db"));
+        Files.writeString(bedrockFolder.resolve("levelname.txt"), "Bedrock Map");
+        Files.writeString(bedrockFolder.resolve("level.dat"), "uncompressed-bedrock-header");
+
+        List<LogRecord> logs = new ArrayList<>();
+        Logger capturingLogger = Logger.getAnonymousLogger();
+        capturingLogger.setUseParentHandlers(false);
+        capturingLogger.addHandler(new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                logs.add(record);
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        });
+
+        ArenaRepository repo = new ArenaRepository(arenasDir, capturingLogger);
+        ArenaManager arenaManager = new ArenaManager(repo, capturingLogger);
+        WorldImportManager manager = new WorldImportManager(
+                serverWorldsDir,
+                pluginWorldsDir,
+                arenaManager,
+                () -> null,
+                capturingLogger
+        );
+
+        assertTrue(WorldImportManager.isBedrockWorldDirectory(bedrockFolder));
+        assertTrue(manager.discoverImportableWorlds().stream().anyMatch(w ->
+                w.name().equals("bb_bedrock_map")
+                        && w.importSource() == WorldImportManager.WorldImportSource.MCWORLD));
+
+        WorldImportManager.ImportResult result = manager.importWorld("bb_bedrock_map", null);
+        assertFalse(result.success());
+        assertTrue(result.message().contains("Bedrock"));
+        assertTrue(result.message().contains(WorldImportManager.CHUNKER_URL));
+        assertTrue(logs.stream().noneMatch(r -> r.getLevel() == Level.SEVERE));
+    }
+
     private static byte[] createGzipLevelDatBytes() throws IOException {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         try (GZIPOutputStream gz = new GZIPOutputStream(baos)) {

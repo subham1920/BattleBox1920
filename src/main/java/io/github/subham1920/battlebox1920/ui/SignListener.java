@@ -3,6 +3,7 @@ package io.github.subham1920.battlebox1920.ui;
 import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
 import io.github.subham1920.battlebox1920.arena.ArenaManager;
 import io.github.subham1920.battlebox1920.command.BattleBoxCommand;
+import io.github.subham1920.battlebox1920.config.MessageManager;
 import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.game.BattleBoxMatch;
@@ -58,7 +59,8 @@ public final class SignListener implements Listener {
         Player player = event.getPlayer();
         if (!player.hasPermission(BattleBoxCommand.ADMIN_PERMISSION)) {
             event.setCancelled(true);
-            SetupMessages.send(player, "<red>You need <white>" + BattleBoxCommand.ADMIN_PERMISSION + "</white> to create Battle Box signs.</red>");
+            MessageManager.global().send(player, "sign.no-create-permission",
+                    Placeholder.unparsed("permission", BattleBoxCommand.ADMIN_PERMISSION));
             return;
         }
 
@@ -66,7 +68,7 @@ public final class SignListener implements Listener {
         ArenaDefinition arena = arenaManager.find(arenaId).orElse(null);
         if (arena == null) {
             event.setCancelled(true);
-            SetupMessages.send(player, "<red>Arena <yellow><id></yellow> not found. Put a valid arena ID on line 2.</red>",
+            MessageManager.global().send(player, "sign.arena-not-found",
                     Placeholder.unparsed("id", arenaId));
             return;
         }
@@ -77,7 +79,7 @@ public final class SignListener implements Listener {
         scheduler.runAtLocation(block.getLocation(), () -> {
             try {
                 signManager.bindSign(block.getLocation(), arena, match, teamSize);
-                SetupMessages.send(player, "<green>Bound lobby join sign to arena <yellow><id></yellow>.</green>",
+                MessageManager.global().send(player, "sign.bound",
                         Placeholder.unparsed("id", arena.id()));
             } catch (Throwable t) {
                 ErrorLogger.global().logAndNotify(
@@ -100,11 +102,11 @@ public final class SignListener implements Listener {
         Player player = event.getPlayer();
         if (!player.hasPermission(BattleBoxCommand.ADMIN_PERMISSION)) {
             event.setCancelled(true);
-            SetupMessages.send(player, "<red>You do not have permission to break Battle Box join signs.</red>");
+            MessageManager.global().send(player, "sign.no-break-permission");
             return;
         }
         signManager.unbindSign(block.getLocation());
-        SetupMessages.send(player, "<yellow>Removed Battle Box join sign for arena <white><id></white>.</yellow>",
+        MessageManager.global().send(player, "sign.unbound",
                 Placeholder.unparsed("id", arenaId));
     }
 

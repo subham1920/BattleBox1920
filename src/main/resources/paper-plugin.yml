@@ -11,3 +11,12 @@ dependencies:
     PlaceholderAPI:
       load: BEFORE
       required: false
+permissions:
+  battlebox1920.play:
+    description: Allows players to play Battle Box matches, view stats, and use /bb play, join, leave, rejoin, list, kit, stats, and top.
+    default: true
+  battlebox1920.admin:
+    description: Grants access to all BattleBox1920 arena management, world import, testing, and reload commands.
+    default: op
+    children:
+      battlebox1920.play: true

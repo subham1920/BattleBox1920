@@ -54,6 +54,12 @@ public final class KitGuiListener implements Listener {
                 event.setCancelled(true);
             }
         }
+        if (event.getClick() == ClickType.SWAP_OFFHAND && event.getWhoClicked() instanceof Player player) {
+            if (loadoutApplier.isLockedArmor(player.getInventory().getItemInOffHand())
+                    || loadoutApplier.isLockedArmor(event.getCurrentItem())) {
+                event.setCancelled(true);
+            }
+        }
     }
 
     @EventHandler

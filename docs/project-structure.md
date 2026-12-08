@@ -54,6 +54,7 @@ BattleBox1920/
 │   │   │   │   ├── CenterMaterialType.java
 │   │   │   │   ├── ConfigLoader.java      # YAML -> BattleBoxConfig parser & validator
 │   │   │   │   ├── GameModeType.java
+│   │   │   │   ├── MessageManager.java    # Configurable messages.yml & auto-default merger
 │   │   │   │   ├── ScoreboardConfig.java  # Typed scoreboard.yml configuration
 │   │   │   │   ├── ServerMode.java
 │   │   │   │   ├── StorageType.java
@@ -77,7 +78,8 @@ BattleBox1920/
 │   │   │   │   ├── MetricsManager.java
 │   │   │   │   ├── OptionalPlaceholderApiBridge.java
 │   │   │   │   ├── PlaceholderHook.java
-│   │   │   │   └── PlayerStatsCache.java
+│   │   │   │   ├── PlayerStatsCache.java
+│   │   │   │   └── UpdateChecker.java     # Non-blocking Modrinth release update checker
 │   │   │   ├── item/
 │   │   │   │   ├── CombatContext.java
 │   │   │   │   ├── CustomItemDefinition.java
@@ -133,11 +135,13 @@ BattleBox1920/
 │   │   │       ├── SignListener.java         # Lobby join sign placement/click/break listener
 │   │   │       ├── SignManager.java          # signs.yml repository & Folia-safe sign updater
 │   │   │       ├── SpectatorTeleporterGui.java # Alive-player spectator head selector
+│   │   │       ├── StatsGui.java            # Non-blocking 27-slot /bb stats chest GUI
 │   │   │       ├── TeamSelectorGui.java     # Waiting/starting team picker GUI
 │   │   │       └── UiPlaceholderResolver.java # Pure scoreboard/tab placeholder engine
 │   │   └── resources/
 │   │   │       ├── config.yml                 # Default configuration
 │   │   │       ├── kits.yml                   # Base loadout & 5 default MCCI kits
+│   │   │       ├── messages.yml               # Configurable MiniMessage localization
 │   │   │       ├── paper-plugin.yml           # Paper plugin manifest (folia-supported: true)
 │   │   │       ├── scoreboard.yml             # Configurable scoreboard & Folia ActionBar templates
 │   │   │       └── tab.yml                    # Configurable Tab header/footer, list format & nametags
@@ -151,6 +155,7 @@ BattleBox1920/
 │           │       └── WorldImportManagerTest.java
 │           ├── config/
 │           │   ├── ConfigLoaderTest.java
+│           │   ├── MessageManagerTest.java
 │           │   └── ScoreboardAndTabConfigTest.java
 │           ├── core/
 │           │   └── ErrorLoggerTest.java

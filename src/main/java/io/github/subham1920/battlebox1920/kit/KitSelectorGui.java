@@ -3,6 +3,7 @@ package io.github.subham1920.battlebox1920.kit;
 import io.github.subham1920.battlebox1920.api.event.BattleBoxKitSelectEvent;
 import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
 import io.github.subham1920.battlebox1920.arena.TeamColor;
+import io.github.subham1920.battlebox1920.config.MessageManager;
 import io.github.subham1920.battlebox1920.item.CustomItemDefinition;
 import io.github.subham1920.battlebox1920.item.CustomItemRegistry;
 import io.github.subham1920.battlebox1920.setup.SetupMessages;
@@ -94,6 +95,14 @@ public final class KitSelectorGui implements InventoryHolder {
         player.openInventory(gui.inventory);
     }
 
+    public static void clearPlayerState(@NotNull UUID playerId) {
+        LAST_CLICK_MS.remove(Objects.requireNonNull(playerId, "playerId"));
+    }
+
+    public static void clearAllCooldowns() {
+        LAST_CLICK_MS.clear();
+    }
+
     @Override
     public @NotNull Inventory getInventory() {
         return inventory;
@@ -129,7 +138,10 @@ public final class KitSelectorGui implements InventoryHolder {
             case SELECTED -> {
                 player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.9f, 1.3f);
                 kitManager.findKit(kitId).ifPresent(kit ->
-                        SetupMessages.send(player, "<green>Kit switched to </green>" + kit.displayName() + "<green>.</green>")
+                        MessageManager.global().send(player, "kit.switched",
+                                net.kyori.adventure.text.minimessage.tag.resolver.TagResolver.resolver(
+                                        Placeholder.parsed("kit", kit.displayName())
+                                ))
                 );
                 refreshAllViewersForTeam(team);
             }
@@ -138,7 +150,7 @@ public final class KitSelectorGui implements InventoryHolder {
             }
             case ALREADY_TAKEN -> {
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.9f, 0.8f);
-                SetupMessages.send(player, "<red>That kit has already been claimed by a teammate.</red>");
+                MessageManager.global().send(player, "kit.already-taken");
                 refresh();
             }
             case UNKNOWN_KIT -> {

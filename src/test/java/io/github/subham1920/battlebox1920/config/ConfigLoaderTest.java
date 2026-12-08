@@ -43,6 +43,7 @@ class ConfigLoaderTest {
         assertTrue(loaded.rejoin().enabled());
         assertEquals(60, loaded.rejoin().graceSeconds());
         assertTrue(loaded.rejoin().autoRejoinOnConnect());
+        assertTrue(loaded.updateCheckerEnabled());
     }
 
     @Test
@@ -56,6 +57,7 @@ class ConfigLoaderTest {
         yaml.set("storage.type", "postgresql");
         yaml.set("storage.port", 99999);
         yaml.set("bstats-enabled", false);
+        yaml.set("update-checker.enabled", false);
 
         BattleBoxConfig loaded = new ConfigLoader().load(yaml);
 
@@ -67,6 +69,7 @@ class ConfigLoaderTest {
         assertEquals(StorageType.POSTGRESQL, loaded.storage().type());
         assertEquals(3306, loaded.storage().port());
         assertEquals(false, loaded.bstatsEnabled());
+        assertEquals(false, loaded.updateCheckerEnabled());
         assertNotNull(Objects.requireNonNull(loaded.storage().host()));
     }
 }

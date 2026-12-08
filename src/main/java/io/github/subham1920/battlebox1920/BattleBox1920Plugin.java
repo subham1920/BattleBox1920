@@ -11,6 +11,7 @@ import io.github.subham1920.battlebox1920.arena.world.WorldImportManager;
 import io.github.subham1920.battlebox1920.command.BattleBoxCommand;
 import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
 import io.github.subham1920.battlebox1920.config.ConfigLoader;
+import io.github.subham1920.battlebox1920.config.MessageManager;
 import io.github.subham1920.battlebox1920.config.ScoreboardConfig;
 import io.github.subham1920.battlebox1920.config.TabConfig;
 import io.github.subham1920.battlebox1920.core.ErrorLogger;
@@ -22,6 +23,7 @@ import io.github.subham1920.battlebox1920.game.MatchManager;
 import io.github.subham1920.battlebox1920.integration.MetricsManager;
 import io.github.subham1920.battlebox1920.integration.PlaceholderHook;
 import io.github.subham1920.battlebox1920.integration.PlayerStatsCache;
+import io.github.subham1920.battlebox1920.integration.UpdateChecker;
 import io.github.subham1920.battlebox1920.item.CustomItemFactory;
 import io.github.subham1920.battlebox1920.item.CustomItemListener;
 import io.github.subham1920.battlebox1920.item.CustomItemRegistry;
@@ -53,8 +55,10 @@ public final class BattleBox1920Plugin extends JavaPlugin {
     private ErrorLogger errorLogger;
     private FoliaScheduler scheduler;
     private BattleBoxConfig battleBoxConfig;
+    private MessageManager messageManager;
     private ScoreboardConfig scoreboardConfig;
     private TabConfig tabConfig;
+    private UpdateChecker updateChecker;
     private StorageManager storageManager;
     private ArenaManager arenaManager;
     private WorldImportManager worldImportManager;
@@ -222,6 +226,15 @@ public final class BattleBox1920Plugin extends JavaPlugin {
         this.metricsManager = new MetricsManager(this, this::getBattleBoxConfig);
         this.metricsManager.start();
 
+        this.updateChecker = new UpdateChecker(
+                getPluginMeta().getVersion(),
+                scheduler,
+                this::getBattleBoxConfig,
+                getLogger()
+        );
+        getServer().getPluginManager().registerEvents(updateChecker, this);
+        updateChecker.checkAsync();
+
         getLogger().info(String.format(
                 "BattleBox1920 v%s enabled on %s (MC %s, foliaCompatible=%s, serverMode=%s, gameMode=%s, reset=%s, storage=%s)",
                 getPluginMeta().getVersion(),
@@ -263,11 +276,17 @@ public final class BattleBox1920Plugin extends JavaPlugin {
     }
 
     /**
-     * Reloads {@code config.yml}, {@code scoreboard.yml}, and {@code tab.yml}.
+     * Reloads {@code config.yml}, {@code messages.yml}, {@code scoreboard.yml}, and {@code tab.yml}.
      */
     public void reloadPluginConfig() {
         reloadConfig();
         this.battleBoxConfig = new ConfigLoader(getLogger()).load(getConfig());
+        this.messageManager = MessageManager.loadFromFile(
+                getDataPath().resolve("messages.yml"),
+                () -> getResource("messages.yml"),
+                getLogger()
+        );
+        MessageManager.setGlobal(this.messageManager);
         this.scoreboardConfig = ScoreboardConfig.loadFromFile(
                 getDataPath().resolve("scoreboard.yml"),
                 () -> getResource("scoreboard.yml"),
@@ -281,6 +300,10 @@ public final class BattleBox1920Plugin extends JavaPlugin {
         if (signManager != null) {
             signManager.load();
         }
+    }
+
+    public @NotNull MessageManager getMessageManager() {
+        return messageManager != null ? messageManager : MessageManager.global();
     }
 
     public @NotNull ScoreboardConfig getScoreboardConfig() {

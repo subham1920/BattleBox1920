@@ -88,6 +88,14 @@ public final class MatchTabManager {
         }
     }
 
+    public void clearByUuid(@NotNull UUID playerId) {
+        activeTabPlayers.remove(Objects.requireNonNull(playerId, "playerId"));
+    }
+
+    public void clearAll() {
+        activeTabPlayers.clear();
+    }
+
     /**
      * Clears custom header/footer, list name, and team entries when leaving a match.
      * Must be invoked on {@code player}'s owning entity thread.

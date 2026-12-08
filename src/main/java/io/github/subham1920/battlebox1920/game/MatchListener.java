@@ -6,6 +6,7 @@ import io.github.subham1920.battlebox1920.arena.CuboidRegion;
 import io.github.subham1920.battlebox1920.arena.TeamColor;
 import io.github.subham1920.battlebox1920.arena.reset.ArenaResetStrategy;
 import io.github.subham1920.battlebox1920.config.CenterMaterialType;
+import io.github.subham1920.battlebox1920.config.MessageManager;
 import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.setup.SetupMessages;
@@ -13,6 +14,7 @@ import io.github.subham1920.battlebox1920.ui.ArenaSelectorGui;
 import io.github.subham1920.battlebox1920.ui.MatchHotbarItemType;
 import io.github.subham1920.battlebox1920.ui.MatchHotbarItems;
 import io.github.subham1920.battlebox1920.ui.SpectatorTeleporterGui;
+import io.github.subham1920.battlebox1920.ui.StatsGui;
 import io.github.subham1920.battlebox1920.ui.TeamSelectorGui;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Material;
@@ -135,9 +137,10 @@ public final class MatchListener implements Listener {
             String formatted = String.format(Locale.US, "%.1f", remainingHearts);
             scheduler.runForEntity(shooter, () -> {
                 if (shooter.isOnline()) {
-                    shooter.sendActionBar(SetupMessages.parse(
-                            "<red><victim></red> <gray>—</gray> <red>" + formatted + "❤</red>",
-                            Placeholder.unparsed("victim", victim.getName())
+                    shooter.sendActionBar(MessageManager.global().formatRaw(
+                            "match.hit-actionbar",
+                            Placeholder.unparsed("victim", victim.getName()),
+                            Placeholder.unparsed("hearts", formatted)
                     ));
                 }
             }, null);
@@ -357,6 +360,13 @@ public final class MatchListener implements Listener {
             }
             return;
         }
+        if (holder instanceof StatsGui gui) {
+            event.setCancelled(true);
+            if (event.getClickedInventory() != null && event.getClickedInventory().equals(top)) {
+                gui.handleClick(event, player);
+            }
+            return;
+        }
 
         BattleBoxMatch match = matchManager.matchForPlayer(player.getUniqueId()).orElse(null);
         if (match == null) {
@@ -387,7 +397,8 @@ public final class MatchListener implements Listener {
         InventoryHolder holder = event.getView().getTopInventory().getHolder();
         if (holder instanceof SpectatorTeleporterGui
                 || holder instanceof ArenaSelectorGui
-                || holder instanceof TeamSelectorGui) {
+                || holder instanceof TeamSelectorGui
+                || holder instanceof StatsGui) {
             event.setCancelled(true);
             return;
         }

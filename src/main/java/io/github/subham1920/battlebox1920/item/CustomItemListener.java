@@ -14,6 +14,7 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
@@ -146,6 +147,11 @@ public final class CustomItemListener implements Listener {
         } else if (def.type() == CustomItemType.TIMED_ORB) {
             timedOrbManager.spawnTimedOrb(def, impact, hitFace, throwerUuid, arenaId, context);
         }
+    }
+
+    @EventHandler
+    public void onPlayerQuit(@NotNull PlayerQuitEvent event) {
+        lastTriggerMillis.remove(event.getPlayer().getUniqueId());
     }
 
     private boolean consumeCooldown(@NotNull UUID playerId) {

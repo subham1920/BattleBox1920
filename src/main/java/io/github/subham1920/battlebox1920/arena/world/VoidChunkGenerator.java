@@ -14,6 +14,7 @@ import java.util.Random;
  * Empty void {@link ChunkGenerator} used for imported arena worlds so Paper/Purpur
  * never generates stray vanilla terrain beyond the built map.
  */
+@SuppressWarnings("deprecation")
 public final class VoidChunkGenerator extends ChunkGenerator {
 
     @Override

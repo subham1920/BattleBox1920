@@ -2,6 +2,7 @@ package io.github.subham1920.battlebox1920.ui;
 
 import io.github.subham1920.battlebox1920.arena.TeamColor;
 import io.github.subham1920.battlebox1920.config.GameModeType;
+import io.github.subham1920.battlebox1920.config.MessageManager;
 import io.github.subham1920.battlebox1920.game.BattleBoxMatch;
 import io.github.subham1920.battlebox1920.game.MatchPlayerState;
 import io.github.subham1920.battlebox1920.game.MatchState;
@@ -78,7 +79,7 @@ public final class TeamSelectorGui implements InventoryHolder {
             boolean cleared = match.clearLobbyTeam(player);
             if (cleared) {
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.9f, 1.0f);
-                SetupMessages.send(player, "<gray>Team preference cleared (random balanced assignment).</gray>");
+                MessageManager.global().send(player, "team.cleared");
                 refreshAllViewersForMatch(match);
             }
             return;
@@ -94,7 +95,12 @@ public final class TeamSelectorGui implements InventoryHolder {
             case JOINED -> {
                 String mmColor = UiPlaceholderResolver.miniMessageTeamColor(chosen);
                 player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.9f, 1.25f);
-                SetupMessages.send(player, "<green>Joined <" + mmColor + "><bold>" + chosen.displayName() + " Team</bold></" + mmColor + ">!</green>");
+                MessageManager.global().send(
+                        player,
+                        "team.joined",
+                        Placeholder.parsed("team_color", "<" + mmColor + ">"),
+                        Placeholder.unparsed("team", chosen.displayName())
+                );
                 refreshAllViewersForMatch(match);
             }
             case ALREADY_ON_TEAM -> {
@@ -102,7 +108,7 @@ public final class TeamSelectorGui implements InventoryHolder {
             }
             case TEAM_FULL -> {
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.9f, 0.8f);
-                SetupMessages.send(player, "<red><team> Team is currently full.</red>",
+                MessageManager.global().send(player, "team.full",
                         Placeholder.unparsed("team", chosen.displayName()));
                 refresh();
             }

@@ -29,7 +29,7 @@ class ErrorLoggerTest {
         assertEquals(1, records.size());
         LogRecord entry = records.getFirst();
         assertEquals(Level.SEVERE, entry.getLevel());
-        assertTrue(entry.getMessage().contains("[BattleBox1920] Error in importing bbmap1"));
+        assertEquals("Error in importing bbmap1", entry.getMessage());
         assertSame(cause, entry.getThrown());
     }
 

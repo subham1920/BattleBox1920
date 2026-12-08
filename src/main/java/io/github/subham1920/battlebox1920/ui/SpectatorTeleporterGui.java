@@ -1,5 +1,6 @@
 package io.github.subham1920.battlebox1920.ui;
 
+import io.github.subham1920.battlebox1920.config.MessageManager;
 import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.game.BattleBoxMatch;
@@ -68,14 +69,14 @@ public final class SpectatorTeleporterGui implements InventoryHolder {
         Player target = Bukkit.getPlayer(targetId);
         spectator.closeInventory();
         if (target == null || !target.isOnline()) {
-            SetupMessages.send(spectator, "<red>That player is no longer online.</red>");
+            MessageManager.global().send(spectator, "spectator.player-offline");
             return;
         }
         ErrorLogger.global().handleFuture(
                 spectator.teleportAsync(target.getLocation()).thenAccept(ok -> {
                     if (ok) {
                         scheduler.runForEntity(spectator, () ->
-                                        SetupMessages.send(spectator, "<gray>Teleported to <yellow><player></yellow>.</gray>",
+                                        MessageManager.global().send(spectator, "spectator.teleported",
                                                 Placeholder.unparsed("player", target.getName())),
                                 null);
                     }

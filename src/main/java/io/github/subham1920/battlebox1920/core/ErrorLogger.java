@@ -46,7 +46,7 @@ public final class ErrorLogger {
     public void log(@NotNull String context, @NotNull Throwable throwable) {
         Objects.requireNonNull(context, "context");
         Objects.requireNonNull(throwable, "throwable");
-        logger.log(Level.SEVERE, "[BattleBox1920] Error in " + context, unwrap(throwable));
+        logger.log(Level.SEVERE, "Error in " + context, unwrap(throwable));
     }
 
     /**

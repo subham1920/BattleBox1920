@@ -44,3 +44,7 @@ rejoin:
   enabled: true
   grace-seconds: 60
   auto-rejoin-on-connect: true
+
+# Non-blocking startup update check against Modrinth Releases.
+update-checker:
+  enabled: true

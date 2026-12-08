@@ -98,22 +98,7 @@ public final class ArenaSelectorGui implements InventoryHolder {
         }
         if (slot == QUICK_JOIN_SLOT) {
             player.closeInventory();
-            if (modeFilter == null) {
-                matchManager.joinArena(player, null);
-                return;
-            }
-            String bestId = arenaManager.readyArenas().stream()
-                    .filter(a -> a.gameMode() == modeFilter)
-                    .filter(a -> matchManager.matchForArena(a.id()).map(BattleBoxMatch::canJoin).orElse(true))
-                    .max(Comparator.comparingInt(a -> matchManager.matchForArena(a.id()).map(BattleBoxMatch::playerCount).orElse(0)))
-                    .map(ArenaDefinition::id)
-                    .orElse(null);
-            if (bestId == null) {
-                SetupMessages.send(player, "<red>No joinable <yellow><mode></yellow> arenas are available right now.</red>",
-                        Placeholder.unparsed("mode", modeFilter == GameModeType.STANDALONE_4V4 ? "4v4" : "4x4"));
-            } else {
-                matchManager.joinArena(player, bestId);
-            }
+            matchManager.joinBestArena(player, modeFilter);
             return;
         }
         String arenaId = slotToArenaId.get(slot);

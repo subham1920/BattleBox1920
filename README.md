@@ -35,7 +35,8 @@ An open-source, **Folia-safe** Paper/Purpur Minecraft minigame plugin recreating
 5. Players join via `/bb play` (GUI), `/bb join`, right-clicking a bound `[BattleBox]` lobby sign, or auto-join in `DEDICATED` mode, and can return after disconnects via `/bb rejoin` within `rejoin.grace-seconds`.
 
 ## Configuration Files
-- `config.yml`: Server mode (`MULTI_ARENA` / `DEDICATED`), storage backend, game rules, and `rejoin` grace settings.
+- `config.yml`: Server mode (`MULTI_ARENA` / `DEDICATED`), storage backend, game rules, `rejoin` grace settings, and `update-checker.enabled`.
+- `messages.yml`: Customizable MiniMessage chat/title/ActionBar templates with automatic missing-key merging on reload.
 - `kits.yml`: Base loadout and customizable Battle Box kits.
 - `scoreboard.yml`: Toggleable (`enabled: true`) per-phase sidebar & Folia `ActionBar` MiniMessage templates (with built-in + optional PlaceholderAPI placeholders).
 - `tab.yml`: Toggleable (`enabled: true`) Tab header/footer, list formats, team sorting (`01_red`..`99_spec`), and nametag prefixes.
@@ -49,12 +50,12 @@ Eliminated players enter **Adventure-Flight Spectator** mode (`GameMode.ADVENTUR
 | --- | --- | --- |
 | `/bb play [4v4\|4x4]` / `/bb gui` | Open the Arena Selector & Quick Join GUI (optionally filtered by mode) | Everyone |
 | `/bb list` / `/bb arenas` | List Battle Box arenas with live status and clickable join/edit actions | Everyone |
-| `/bb join [arenaId]` | Join a Battle Box match | Everyone |
-| `/bb leave` | Leave your current match permanently | Everyone |
-| `/bb rejoin` | Reconnect to an interrupted match within the grace period | Everyone |
-| `/bb kit` | Open the kit selector during `KIT_SELECTION` | Everyone |
-| `/bb stats [player]` | View lifetime Battle Box statistics | Everyone |
-| `/bb top [points\|kills\|wins\|round_wins\|wool]` | View top-10 cached leaderboard | Everyone |
+| `/bb join [arenaId\|random [4v4\|4x4]]` | Join a Battle Box match or auto-pick the fullest joinable arena | `battlebox1920.play` |
+| `/bb leave` | Leave your current match permanently | `battlebox1920.play` |
+| `/bb rejoin` | Reconnect to an interrupted match within the grace period | `battlebox1920.play` |
+| `/bb kit` | Open the kit selector during `KIT_SELECTION` | `battlebox1920.play` |
+| `/bb stats [player]` | Open the Battle Box Stats GUI (or print summary from console) | `battlebox1920.play` |
+| `/bb top [points\|kills\|wins\|round_wins\|wool]` | View top-10 cached leaderboard | `battlebox1920.play` |
 | `/bb setup [arenaId\|save\|exit]` | Open Setup Dashboard or edit an idle arena | `battlebox1920.admin` |
 | `/bb import <worldFolder\|archive.zip> [arenaId]` | Import a map folder or `.zip` archive as a whole-world arena and enter setup | `battlebox1920.admin` |
 | `/bb edit <arenaId>` | Shortcut to enter setup mode for an idle arena | `battlebox1920.admin` |
@@ -63,11 +64,12 @@ Eliminated players enter **Adventure-Flight Spectator** mode (`GameMode.ADVENTUR
 | `/bb stop <arenaId>` | Safely abort a running match and restore players | `battlebox1920.admin` |
 | `/bb forcestart` | Force-start current waiting match | `battlebox1920.admin` |
 | `/bb giveitem <itemId> [amount]` | Give a Spark, Orb, or Timed Orb for testing | `battlebox1920.admin` |
-| `/bb reload` | Reload `config.yml`, arenas, and `kits.yml` | `battlebox1920.admin` |
+| `/bb reload` | Reload `config.yml`, `messages.yml`, `scoreboard.yml`, `tab.yml`, arenas, and `kits.yml` | `battlebox1920.admin` |
 
 ## Permissions
 | Permission | Description | Default |
 | --- | --- | --- |
+| `battlebox1920.play` | Access player commands (`/bb play`, `/bb join`, `/bb leave`, `/bb rejoin`, `/bb list`, `/bb kit`, `/bb stats`, `/bb top`) | Everyone (`true`) |
 | `battlebox1920.admin` | Access arena management (`/bb setup`, `/bb import`, `/bb edit`, `/bb enable`, `/bb disable`, `/bb stop`), `/bb forcestart`, `/bb giveitem`, and `/bb reload` | OP |
 
 ## PlaceholderAPI Placeholders (`%battlebox1920_<name>%`)
@@ -80,7 +82,7 @@ Requires **Java 25**:
 ```bash
 ./gradlew clean build test
 ```
-Output JAR: `build/libs/BattleBox1920-0.1.0-SNAPSHOT.jar`
+Output JAR: `build/libs/BattleBox1920-1.0.0.jar`
 
 ## Documentation & License
 - [ARCHITECTURE.md](ARCHITECTURE.md)

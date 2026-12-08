@@ -59,11 +59,22 @@ public final class MatchHudManager {
     }
 
     public void detachPlayer(@NotNull Player player, @NotNull ServerMode serverMode) {
+        UUID uuid = player.getUniqueId();
+        sidebarRenderer.clearByUuid(uuid);
+        tabManager.clearByUuid(uuid);
         scheduler.runForEntity(player, () -> {
             player.hideBossBar(bossBar);
             sidebarRenderer.clear(player);
             tabManager.clear(player, serverMode);
-        }, null);
+        }, () -> {
+            sidebarRenderer.clearByUuid(uuid);
+            tabManager.clearByUuid(uuid);
+        });
+    }
+
+    public void clearAll() {
+        sidebarRenderer.clearAll();
+        tabManager.clearAll();
     }
 
     public void updateAll(

@@ -5,8 +5,15 @@ All notable changes to **BattleBox1920** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.0.0] - 2026-12-08
 ### Added
+- **Configurable `messages.yml` (`MessageManager`):** Full MiniMessage template localization with automatic missing-key merging on load/reload (`/bb reload`), migrating all match, command, kit, team, sign, and spectator messages cleanly.
+- **BedWars1058-Style World Import & Async `.zip` Support (`WorldImportManager`, `VoidChunkGenerator`, `WorldImportGui`):** Whole-world arena mode (`whole-world: true`, optional manual bounds), `/bb import <worldFolder|archive.zip> [arenaId]` with async `.zip` extraction, Zip-Slip & zip-bomb protection, smart wrapper unwrapping, and Bedrock `.mcworld` / uncompressed Bedrock folder detection linking to `chunker.app`.
+- **Day-1 UX Features:** `/bb join random [4v4|4x4]` best-fit quick join, non-blocking 27-slot `/bb stats [player]` Chest GUI (`StatsGui`), Lobby Team Selector (`TeamSelectorGui` + `CHOOSE_TEAM` hotbar wool), `/bb list` (`/bb arenas`) clickable arena listing, and non-blocking Modrinth `UpdateChecker` (`update-checker.enabled: true`).
+- **Centralized Console Logging & 3×3 Neutral Center Fill (`ErrorLogger`, `InPlaceArenaResetStrategy`):** Zero swallowed exceptions across sync/async pipelines, automatic neutral `WHITE_CONCRETE` / `WHITE_WOOL` 3×3 pit filling at round start and arena reset, complete custom item suite (Sparks, Instant Orbs, Timed Orbs with hit-face offset & kill attribution), and bStats plugin ID `35914`.
+- **v1.0.0 Audit & Memory Hygiene:** Cleaned up per-player cooldown/HUD/tab/scoreboard tracking on quit and disable, hardened GUI click/offhand-swap protections, declared `battlebox1920.play` / `battlebox1920.admin` in `paper-plugin.yml`, and deduplicated `ErrorLogger` console prefixes.
+
+### Previous Milestones
 - **Adventure-Flight Spectators (`SpectatorManager`):** Replaced vanilla `GameMode.SPECTATOR` with `GameMode.ADVENTURE` flight spectators hidden from alive players (`hidePlayer`), keeping Spectator Teleporter Compass & Leave Bed hotbar items responsive across Paper, Purpur, and Folia while blocking spectator combat, hand-swaps, drops, and world interactions.
 - **Expired-Rejoin Snapshot Safety (`PendingSnapshotStore`):** `MULTI_ARENA` players who disconnect mid-match and reconnect after grace expiry or match end automatically receive their saved location, inventory, armor, health/food, and flight snapshot upon joining.
 - **Configurable Scoreboard & Tablist (`scoreboard.yml`, `tab.yml`):** Added toggleable per-phase MiniMessage sidebars, Folia ActionBars, Tab header/footer, player/spectator/lobby formats, team-sorted Tab groups (`01_red`..`99_spec`), colored above-head nametags, and optional PlaceholderAPI interpolation.

@@ -14,8 +14,21 @@ public record BattleBoxConfig(
         @NotNull ArenaResetConfig arenaReset,
         @NotNull StorageConfig storage,
         boolean bstatsEnabled,
-        @NotNull RejoinConfig rejoin
+        @NotNull RejoinConfig rejoin,
+        boolean updateCheckerEnabled
 ) {
+    public BattleBoxConfig(
+            @NotNull ServerMode serverMode,
+            @NotNull GameModeType gameMode,
+            @NotNull RulesConfig rules,
+            @NotNull ArenaResetConfig arenaReset,
+            @NotNull StorageConfig storage,
+            boolean bstatsEnabled,
+            @NotNull RejoinConfig rejoin
+    ) {
+        this(serverMode, gameMode, rules, arenaReset, storage, bstatsEnabled, rejoin, true);
+    }
+
     public BattleBoxConfig {
         Objects.requireNonNull(serverMode, "serverMode");
         Objects.requireNonNull(gameMode, "gameMode");
@@ -113,7 +126,8 @@ public record BattleBoxConfig(
                         8
                 ),
                 true,
-                new RejoinConfig(true, 60, true)
+                new RejoinConfig(true, 60, true),
+                true
         );
     }
 }

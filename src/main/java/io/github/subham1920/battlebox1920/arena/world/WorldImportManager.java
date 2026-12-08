@@ -471,7 +471,11 @@ public final class WorldImportManager {
             return;
         }
         if (!result.success() || result.arena() == null) {
-            SetupMessages.send(player, "<red><msg></red>", Placeholder.unparsed("msg", result.message()));
+            if (result.message().contains(CHUNKER_URL)) {
+                sendMcWorldNotice(player, trimmed);
+            } else {
+                SetupMessages.send(player, "<red><msg></red>", Placeholder.unparsed("msg", result.message()));
+            }
             return;
         }
         teleportAdminIntoImportedArena(player, result, setupManager, scheduler);
@@ -803,6 +807,12 @@ public final class WorldImportManager {
         return Files.isDirectory(dir) && Files.isRegularFile(dir.resolve("level.dat"));
     }
 
+    public static boolean isBedrockWorldDirectory(@NotNull Path dir) {
+        return Files.isDirectory(dir)
+                && Files.isDirectory(dir.resolve("db"))
+                && Files.isRegularFile(dir.resolve("levelname.txt"));
+    }
+
     public static boolean isZipArchive(@Nullable String name) {
         return name != null && name.trim().toLowerCase(Locale.ROOT).endsWith(".zip");
     }
@@ -842,6 +852,12 @@ public final class WorldImportManager {
     private @NotNull ImportResult finalizeWorldImport(@NotNull String worldName, @NotNull String arenaId) {
         World world = Bukkit.getServer() != null ? Bukkit.getWorld(worldName) : null;
         if (world == null) {
+            Path serverCandidate = serverWorldsDir.resolve(worldName).normalize();
+            Path pluginCandidate = pluginWorldsDir.resolve(worldName).normalize();
+            if ((serverCandidate.startsWith(serverWorldsDir) && isBedrockWorldDirectory(serverCandidate))
+                    || (pluginCandidate.startsWith(pluginWorldsDir) && isBedrockWorldDirectory(pluginCandidate))) {
+                return bedrockConversionResult(worldName);
+            }
             if (Bukkit.getServer() != null && !PlatformSupport.isFolia() && !Bukkit.isPrimaryThread()) {
                 IllegalStateException threadEx = new IllegalStateException(
                         "World import for '" + worldName + "' must execute on the server main thread.");
@@ -985,7 +1001,15 @@ public final class WorldImportManager {
                 if (!isValidWorldName(name)) {
                     return;
                 }
-                if (isValidWorldDirectory(entry)) {
+                if (isBedrockWorldDirectory(entry)) {
+                    if (shouldSkipWorld(name, defaultWorld, boundWorlds)) {
+                        return;
+                    }
+                    discovered.putIfAbsent(
+                            name.toLowerCase(Locale.ROOT),
+                            new ImportableWorld(name, source, WorldImportSource.MCWORLD, false)
+                    );
+                } else if (isValidWorldDirectory(entry)) {
                     if (shouldSkipWorld(name, defaultWorld, boundWorlds)) {
                         return;
                     }

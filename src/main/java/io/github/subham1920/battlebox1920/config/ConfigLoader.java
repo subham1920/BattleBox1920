@@ -78,8 +78,12 @@ public final class ConfigLoader {
                 root.getConfigurationSection("rejoin"),
                 defaults.rejoin()
         );
+        ConfigurationSection updateSec = root.getConfigurationSection("update-checker");
+        boolean updateCheckerEnabled = updateSec != null
+                ? updateSec.getBoolean("enabled", defaults.updateCheckerEnabled())
+                : defaults.updateCheckerEnabled();
 
-        return new BattleBoxConfig(serverMode, gameMode, rules, arenaReset, storage, bstatsEnabled, rejoin);
+        return new BattleBoxConfig(serverMode, gameMode, rules, arenaReset, storage, bstatsEnabled, rejoin, updateCheckerEnabled);
     }
 
     private @NotNull BattleBoxConfig.RejoinConfig loadRejoin(
