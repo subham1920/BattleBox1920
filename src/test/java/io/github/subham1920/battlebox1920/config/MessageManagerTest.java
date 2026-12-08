@@ -41,6 +41,7 @@ class MessageManagerTest {
         assertEquals("<gold>[CustomBB] </gold>", manager.prefix());
         assertEquals("<red>Players only custom.</red>", manager.raw("command.player-only"));
         assertTrue(manager.hasKey("match.joined"));
+        assertTrue(manager.hasKey("match.all-opponents-eliminated"));
         assertTrue(manager.hasKey("update.available"));
 
         Component rendered = manager.format(

@@ -20,6 +20,10 @@ rules:
   points-round-draw-split: 60
   # Default center capture material (CONCRETE with pickaxe, or WOOL with shears; overridable per map)
   default-center-material: CONCRETE
+  # Authentic MCCI rule: keep the round active if all opponents die so survivors capture the 3x3 center.
+  end-round-on-team-wipe: false
+  # Whether natural fall damage is enabled during active combat rounds.
+  fall-damage: false
 
 arena-reset:
   # Reset strategy:

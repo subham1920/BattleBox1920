@@ -81,7 +81,10 @@ public final class UpdateChecker implements Listener {
                 logger.info("A new BattleBox1920 version (v" + newest + ") is available! Current: v"
                         + currentVersion + " — Download: " + MODRINTH_PROJECT_URL);
             }
-        }).exceptionally(ignored -> null);
+        }).exceptionally(ex -> {
+            logger.fine("Modrinth update check skipped: " + ex.getMessage());
+            return null;
+        });
     }
 
     @EventHandler

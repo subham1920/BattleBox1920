@@ -5,6 +5,7 @@ import io.github.subham1920.battlebox1920.api.BattleBoxAPIImpl;
 import io.github.subham1920.battlebox1920.api.BattleBoxAPIProvider;
 import io.github.subham1920.battlebox1920.arena.ArenaManager;
 import io.github.subham1920.battlebox1920.arena.ArenaRepository;
+import io.github.subham1920.battlebox1920.arena.SpawnProtectionChecker;
 import io.github.subham1920.battlebox1920.arena.reset.ArenaResetStrategy;
 import io.github.subham1920.battlebox1920.arena.reset.ArenaResetStrategyFactory;
 import io.github.subham1920.battlebox1920.arena.world.WorldImportManager;
@@ -104,6 +105,7 @@ public final class BattleBox1920Plugin extends JavaPlugin {
                 getLogger()
         );
         this.worldImportManager.loadArenaWorldsOnStartup();
+        SpawnProtectionChecker.warnAllOnStartup(arenaManager.all(), getLogger());
 
         this.arenaResetStrategy = ArenaResetStrategyFactory.create(
                 battleBoxConfig.arenaReset().strategy(),

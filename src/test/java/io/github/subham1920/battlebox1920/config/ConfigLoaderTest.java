@@ -7,6 +7,7 @@ import java.io.InputStream;
 import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -31,6 +32,8 @@ class ConfigLoaderTest {
         assertEquals(160, loaded.rules().pointsRoundWinSplit());
         assertEquals(60, loaded.rules().pointsRoundDrawSplit());
         assertEquals(CenterMaterialType.CONCRETE, loaded.rules().defaultCenterMaterial());
+        assertFalse(loaded.rules().endRoundOnTeamWipe());
+        assertFalse(loaded.rules().fallDamage());
         assertEquals(ArenaResetStrategyType.IN_PLACE, loaded.arenaReset().strategy());
         assertEquals(StorageType.SQLITE, loaded.storage().type());
         assertEquals("localhost", loaded.storage().host());
@@ -58,6 +61,8 @@ class ConfigLoaderTest {
         yaml.set("storage.port", 99999);
         yaml.set("bstats-enabled", false);
         yaml.set("update-checker.enabled", false);
+        yaml.set("rules.end-round-on-team-wipe", true);
+        yaml.set("rules.fall-damage", true);
 
         BattleBoxConfig loaded = new ConfigLoader().load(yaml);
 
@@ -65,6 +70,8 @@ class ConfigLoaderTest {
         assertEquals(GameModeType.STANDALONE_4V4, loaded.gameMode());
         assertEquals(4, loaded.rules().teamSize());
         assertEquals(CenterMaterialType.WOOL, loaded.rules().defaultCenterMaterial());
+        assertTrue(loaded.rules().endRoundOnTeamWipe());
+        assertTrue(loaded.rules().fallDamage());
         assertEquals(ArenaResetStrategyType.SLIME, loaded.arenaReset().strategy());
         assertEquals(StorageType.POSTGRESQL, loaded.storage().type());
         assertEquals(3306, loaded.storage().port());

@@ -59,8 +59,34 @@ public record BattleBoxConfig(
             int pointsPerKill,
             int pointsRoundWinSplit,
             int pointsRoundDrawSplit,
-            @NotNull CenterMaterialType defaultCenterMaterial
+            @NotNull CenterMaterialType defaultCenterMaterial,
+            boolean endRoundOnTeamWipe,
+            boolean fallDamage
     ) {
+        public RulesConfig(
+                int teamSize,
+                int rounds,
+                int roundDurationSeconds,
+                int kitSelectionSeconds,
+                int pointsPerKill,
+                int pointsRoundWinSplit,
+                int pointsRoundDrawSplit,
+                @NotNull CenterMaterialType defaultCenterMaterial
+        ) {
+            this(
+                    teamSize,
+                    rounds,
+                    roundDurationSeconds,
+                    kitSelectionSeconds,
+                    pointsPerKill,
+                    pointsRoundWinSplit,
+                    pointsRoundDrawSplit,
+                    defaultCenterMaterial,
+                    false,
+                    false
+            );
+        }
+
         public RulesConfig {
             Objects.requireNonNull(defaultCenterMaterial, "defaultCenterMaterial");
         }
@@ -113,7 +139,9 @@ public record BattleBoxConfig(
                         15,
                         160,
                         60,
-                        CenterMaterialType.CONCRETE
+                        CenterMaterialType.CONCRETE,
+                        false,
+                        false
                 ),
                 new ArenaResetConfig(ArenaResetStrategyType.IN_PLACE),
                 new StorageConfig(

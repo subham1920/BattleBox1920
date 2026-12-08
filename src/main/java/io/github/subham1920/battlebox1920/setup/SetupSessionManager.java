@@ -6,6 +6,7 @@ import io.github.subham1920.battlebox1920.arena.ArenaValidationResult;
 import io.github.subham1920.battlebox1920.arena.BlockPos;
 import io.github.subham1920.battlebox1920.arena.CuboidRegion;
 import io.github.subham1920.battlebox1920.arena.SpawnPoint;
+import io.github.subham1920.battlebox1920.arena.SpawnProtectionChecker;
 import io.github.subham1920.battlebox1920.arena.TeamArenaData;
 import io.github.subham1920.battlebox1920.arena.TeamColor;
 import io.github.subham1920.battlebox1920.arena.world.WorldImportManager;
@@ -469,6 +470,7 @@ public final class SetupSessionManager {
         } else {
             SetupMessages.sendRaw(player, "<yellow>" + result.missingChecks().size() + " requirement(s) remaining.</yellow>");
         }
+        SpawnProtectionChecker.warnIfOverlapping(arena, player);
     }
 
     private static void restorePlayerState(@NotNull Player player, @NotNull SetupSession session) {

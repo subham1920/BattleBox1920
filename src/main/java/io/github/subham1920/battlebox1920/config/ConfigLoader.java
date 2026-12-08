@@ -120,7 +120,9 @@ public final class ConfigLoader {
                         CenterMaterialType.class,
                         defaults.defaultCenterMaterial(),
                         "rules.default-center-material"
-                )
+                ),
+                section.getBoolean("end-round-on-team-wipe", defaults.endRoundOnTeamWipe()),
+                section.getBoolean("fall-damage", defaults.fallDamage())
         );
     }
 

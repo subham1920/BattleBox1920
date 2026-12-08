@@ -3,6 +3,7 @@ package io.github.subham1920.battlebox1920.setup;
 import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
 import io.github.subham1920.battlebox1920.arena.ArenaManager;
 import io.github.subham1920.battlebox1920.arena.ArenaRepository;
+import io.github.subham1920.battlebox1920.arena.SpawnProtectionChecker;
 import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
 import io.github.subham1920.battlebox1920.config.CenterMaterialType;
 import io.github.subham1920.battlebox1920.config.GameModeType;
@@ -169,6 +170,7 @@ public final class ArenaSettingsDialog {
                         setupManager.updateWorkingArenaIfActive(viewer, saved);
                         SetupMessages.send(viewer, "<green>Updated settings for arena <yellow><id></yellow>.</green>",
                                 Placeholder.unparsed("id", saved.id()));
+                        SpawnProtectionChecker.warnIfOverlapping(saved, viewer);
                         scheduler.runForEntity(viewer, () -> ArenaChecklistGui.open(
                                 viewer, saved, arenaManager, setupManager, scheduler, configSupplier
                         ), null);

@@ -7,6 +7,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Objects;
@@ -66,6 +67,14 @@ public final class KitGuiListener implements Listener {
     public void onInventoryDrag(@NotNull InventoryDragEvent event) {
         if (event.getInventory().getHolder() instanceof KitSelectorGui
                 || loadoutApplier.isLockedArmor(event.getOldCursor())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onSwapHandItems(@NotNull PlayerSwapHandItemsEvent event) {
+        if (loadoutApplier.isLockedArmor(event.getMainHandItem())
+                || loadoutApplier.isLockedArmor(event.getOffHandItem())) {
             event.setCancelled(true);
         }
     }

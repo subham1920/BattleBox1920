@@ -11,6 +11,7 @@ import io.github.subham1920.battlebox1920.BattleBox1920Plugin;
 import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
 import io.github.subham1920.battlebox1920.arena.ArenaManager;
 import io.github.subham1920.battlebox1920.arena.ArenaValidationResult;
+import io.github.subham1920.battlebox1920.arena.SpawnProtectionChecker;
 import io.github.subham1920.battlebox1920.arena.TeamColor;
 import io.github.subham1920.battlebox1920.arena.world.WorldImportManager;
 import io.github.subham1920.battlebox1920.config.GameModeType;
@@ -664,9 +665,11 @@ public final class BattleBoxCommand {
             return Command.SINGLE_SUCCESS;
         }
         try {
-            arenaManager.save(arena.withEnabled(true));
+            ArenaDefinition enabledArena = arena.withEnabled(true);
+            arenaManager.save(enabledArena);
             plugin.getSignManager().updateSignsForArena(arena.id(), arenaManager, matchManager);
             msgs.send(sender, "command.enable-success", Placeholder.unparsed("id", arena.id()));
+            SpawnProtectionChecker.warnIfOverlapping(enabledArena, sender);
         } catch (IOException ex) {
             ErrorLogger.global().logAndNotify(
                     sender,

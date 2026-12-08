@@ -4,6 +4,7 @@ import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
 import io.github.subham1920.battlebox1920.arena.ArenaManager;
 import io.github.subham1920.battlebox1920.arena.ArenaValidationResult;
 import io.github.subham1920.battlebox1920.arena.SpawnPoint;
+import io.github.subham1920.battlebox1920.arena.SpawnProtectionChecker;
 import io.github.subham1920.battlebox1920.arena.TeamArenaData;
 import io.github.subham1920.battlebox1920.arena.TeamColor;
 import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
@@ -164,6 +165,9 @@ public final class ArenaChecklistGui implements SetupMenuHolder {
                             ? "<green>Arena <yellow><id></yellow> is now <bold>ENABLED</bold>.</green>"
                             : "<yellow>Arena <gold><id></gold> is now <bold>DISABLED</bold>.</yellow>",
                     Placeholder.unparsed("id", saved.id()));
+            if (nextState) {
+                SpawnProtectionChecker.warnIfOverlapping(saved, player);
+            }
             open(player, saved, arenaManager, setupManager, scheduler, configSupplier);
         } catch (IOException ex) {
             ErrorLogger.global().logAndNotify(
@@ -183,6 +187,7 @@ public final class ArenaChecklistGui implements SetupMenuHolder {
         try {
             ArenaDefinition saved = arenaManager.save(arena.withEnabled(true));
             setupManager.updateWorkingArenaIfActive(player, saved);
+            SpawnProtectionChecker.warnIfOverlapping(saved, player);
             if (setupManager.isInSetup(player)) {
                 setupManager.exitSetup(player, false);
             }
@@ -246,6 +251,17 @@ public final class ArenaChecklistGui implements SetupMenuHolder {
         }
 
         inventory.setItem(BACK_SLOT, simpleItem(Material.ARROW, "<yellow>← Back to Dashboard</yellow>", List.of()));
+        SpawnProtectionChecker.checkArena(arena).ifPresent(report -> inventory.setItem(4, simpleItem(
+                Material.ORANGE_STAINED_GLASS_PANE,
+                "<gold><bold>⚠ Spawn Protection Overlap</bold></gold>",
+                List.of(
+                        "<yellow>Region:</yellow> <white>" + report.regionLabel() + "</white>",
+                        "<yellow>World:</yellow> <white>" + report.worldName() + " (radius=" + report.spawnRadius() + ")</white>",
+                        "<red>Non-OP players cannot break/place blocks!</red>",
+                        "<gray>Set spawn-protection=0 in server.properties</gray>",
+                        "<gray>or import map with /bb import.</gray>"
+                )
+        )));
         inventory.setItem(SETUP_TOOLS_SLOT, simpleItem(
                 Material.BLAZE_ROD,
                 "<gold><bold>Enter Setup Tools</bold></gold>",

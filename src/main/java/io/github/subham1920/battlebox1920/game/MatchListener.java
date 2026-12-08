@@ -35,8 +35,10 @@ import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
+import org.bukkit.event.inventory.CraftItemEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerAdvancementDoneEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractAtEntityEvent;
@@ -97,6 +99,15 @@ public final class MatchListener implements Listener {
             return;
         }
 
+        if (event.getCause() == EntityDamageEvent.DamageCause.FALL) {
+            if (match.state() != MatchState.ACTIVE
+                    || match.isSpectating(victim.getUniqueId())
+                    || !matchManager.configSupplier().get().rules().fallDamage()) {
+                event.setCancelled(true);
+                return;
+            }
+        }
+
         if (match.state() != MatchState.ACTIVE) {
             event.setCancelled(true);
             return;
@@ -155,7 +166,8 @@ public final class MatchListener implements Listener {
             return;
         }
         event.setCancelled(true);
-        match.handleElimination(victim, null);
+        Player killer = victim.getKiller();
+        match.handleElimination(victim, killer != null ? killer.getUniqueId() : null);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -333,6 +345,14 @@ public final class MatchListener implements Listener {
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onCraftItem(@NotNull CraftItemEvent event) {
+        if (event.getWhoClicked() instanceof Player player
+                && matchManager.isInMatch(player.getUniqueId())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onInventoryClick(@NotNull InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) {
             return;
@@ -370,6 +390,10 @@ public final class MatchListener implements Listener {
 
         BattleBoxMatch match = matchManager.matchForPlayer(player.getUniqueId()).orElse(null);
         if (match == null) {
+            return;
+        }
+        if (event.getSlotType() == InventoryType.SlotType.CRAFTING) {
+            event.setCancelled(true);
             return;
         }
         MatchHotbarItemType clickedType = hotbarItems.identify(event.getCurrentItem()).orElse(null);

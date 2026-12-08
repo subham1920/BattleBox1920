@@ -53,9 +53,6 @@ public final class CustomItemListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onPlayerInteract(@NotNull PlayerInteractEvent event) {
-        if (event.getHand() != EquipmentSlot.HAND) {
-            return;
-        }
         Action action = event.getAction();
         if (action != Action.RIGHT_CLICK_AIR && action != Action.RIGHT_CLICK_BLOCK) {
             return;
@@ -67,7 +64,11 @@ public final class CustomItemListener implements Listener {
             return;
         }
 
+        // Prevent vanilla off-hand throws/use of custom Orbs or Sparks
         event.setCancelled(true);
+        if (event.getHand() != EquipmentSlot.HAND) {
+            return;
+        }
         Player player = event.getPlayer();
         CombatContext context = combatContextSupplier.get();
         if (!context.canUseCustomItems(player)) {
