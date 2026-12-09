@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.jpg" alt="BattleBox1920 Logo" width="220"/>
+  <img src="https://raw.githubusercontent.com/subham1920/BattleBox1920/main/assets/logo.png" alt="BattleBox1920 Logo" width="220"/>
 </p>
 
 # BattleBox1920
@@ -12,13 +12,30 @@
 
 An open-source, **Folia-safe** Paper/Purpur Minecraft minigame plugin recreating **MCC Island Battle Box** using vanilla-only visuals, Adventure/MiniMessage formatting, and modern Paper APIs.
 
+<p align="center">
+  <a href="https://realisticnode.com">
+    <img src="https://raw.githubusercontent.com/subham1920/BattleBox1920/main/assets/AFK_837x80_completo.webp" alt="RealisticNode Minecraft Hosting - 10% OFF with promo code AFK" width="837"/>
+  </a>
+</p>
+
+> **Hosting Partner:** Launch your Minecraft server on **[RealisticNode](https://realisticnode.com)** and use code **`AFK`** for **10% OFF** *(partner link — supports BattleBox1920 at no extra cost to you)*.
+
 ## Compatibility
 - **Minecraft:** `26.1` – `26.3`
 - **Servers:** Paper, Purpur, and Folia (`folia-supported: true`, zero NMS, zero `BukkitScheduler`)
 - **Java:** Java 25
 - **Optional Plugins:** PlaceholderAPI `2.11.6+`, AdvancedSlimePaper (`SLIME` reset strategy)
 
-## Quick Start & Arena Setup
+## Installation & Arena Setup
+
+<p align="center">
+  <a href="https://realisticnode.com">
+    <img src="https://raw.githubusercontent.com/subham1920/BattleBox1920/main/assets/AFK.webp" alt="Rent a Paper/Purpur/Folia server on RealisticNode - Code AFK for 10% OFF" width="600"/>
+  </a>
+</p>
+
+> **Setting up a new server?** Use promo code **`AFK`** at **[RealisticNode](https://realisticnode.com)** for **10% OFF** high-performance Paper, Purpur, and Folia hosting (Ryzen 9, NVMe SSD, DDoS protection).
+
 1. Drop `BattleBox1920-<version>.jar` into `plugins/` and start your server (SQLite + `kits.yml` + `config.yml` initialize automatically, along with `plugins/BattleBox1920/worlds/` for importing pre-built maps).
 2. Run `/bb setup` to open the **Arenas Dashboard** Chest GUI:
    - Click **Create New Arena** to build inside the current world using the **Paper 26.1 Native Dialog** form (ID, display name, mode, center material, timers), **or**
