@@ -134,11 +134,12 @@ public final class MatchPlayerState {
 
     private final UUID uuid;
     private final String name;
-    private final @Nullable PlayerSnapshot preMatchSnapshot;
+    private @Nullable PlayerSnapshot preMatchSnapshot;
 
     private @Nullable TeamColor team;
     private boolean alive = true;
     private boolean disconnected = false;
+    private boolean parkedOutsideArena = false;
 
     private int matchKills;
     private int matchDeaths;
@@ -177,6 +178,10 @@ public final class MatchPlayerState {
         return preMatchSnapshot;
     }
 
+    public void setPreMatchSnapshot(@Nullable PlayerSnapshot preMatchSnapshot) {
+        this.preMatchSnapshot = preMatchSnapshot;
+    }
+
     public @Nullable TeamColor team() {
         return team;
     }
@@ -199,6 +204,14 @@ public final class MatchPlayerState {
 
     public void setDisconnected(boolean disconnected) {
         this.disconnected = disconnected;
+    }
+
+    public boolean isParkedOutsideArena() {
+        return parkedOutsideArena;
+    }
+
+    public void setParkedOutsideArena(boolean parkedOutsideArena) {
+        this.parkedOutsideArena = parkedOutsideArena;
     }
 
     public void recordDamageFrom(@NotNull UUID damagerUuid, long nowMillis) {

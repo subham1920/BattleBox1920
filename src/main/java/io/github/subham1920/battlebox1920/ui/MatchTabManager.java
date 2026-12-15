@@ -88,6 +88,10 @@ public final class MatchTabManager {
         }
     }
 
+    public boolean isTracked(@NotNull UUID playerId) {
+        return activeTabPlayers.contains(Objects.requireNonNull(playerId, "playerId"));
+    }
+
     public void clearByUuid(@NotNull UUID playerId) {
         activeTabPlayers.remove(Objects.requireNonNull(playerId, "playerId"));
     }
@@ -101,7 +105,15 @@ public final class MatchTabManager {
      * Must be invoked on {@code player}'s owning entity thread.
      */
     public void clear(@NotNull Player player, @NotNull ServerMode serverMode) {
-        boolean wasTracked = activeTabPlayers.remove(player.getUniqueId());
+        clear(player, serverMode, false);
+    }
+
+    /**
+     * Clears custom header/footer, list name, and team entries when leaving a match.
+     * Must be invoked on {@code player}'s owning entity thread.
+     */
+    public void clear(@NotNull Player player, @NotNull ServerMode serverMode, boolean forceTracked) {
+        boolean wasTracked = activeTabPlayers.remove(player.getUniqueId()) || forceTracked;
         if (!wasTracked && !configSupplier.get().enabled()) {
             return;
         }

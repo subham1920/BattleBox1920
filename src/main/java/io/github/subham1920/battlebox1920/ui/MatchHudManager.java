@@ -25,6 +25,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
 /**
@@ -37,6 +39,8 @@ public final class MatchHudManager {
     private final MatchSidebarRenderer sidebarRenderer;
     private final MatchTabManager tabManager;
     private final BossBar bossBar;
+    private final AtomicLong epochSequence = new AtomicLong(0L);
+    private final ConcurrentHashMap<UUID, Long> epochByPlayer = new ConcurrentHashMap<>();
 
     public MatchHudManager(
             @NotNull FoliaScheduler scheduler,
@@ -55,26 +59,67 @@ public final class MatchHudManager {
     }
 
     public void attachPlayer(@NotNull Player player) {
-        scheduler.runForEntity(player, () -> player.showBossBar(bossBar), null);
+        UUID uuid = player.getUniqueId();
+        long attachedEpoch = bumpPlayerEpoch(uuid);
+        if (!scheduler.isPluginEnabled()) {
+            return;
+        }
+        scheduler.runForEntity(player, () -> {
+            if (player.isOnline() && isCurrentEpoch(uuid, attachedEpoch)) {
+                player.showBossBar(bossBar);
+            }
+        }, null);
     }
 
     public void detachPlayer(@NotNull Player player, @NotNull ServerMode serverMode) {
+        detachPlayer(player, serverMode, false);
+    }
+
+    public void detachPlayer(@NotNull Player player, @NotNull ServerMode serverMode, boolean synchronousShutdown) {
         UUID uuid = player.getUniqueId();
-        sidebarRenderer.clearByUuid(uuid);
-        tabManager.clearByUuid(uuid);
-        scheduler.runForEntity(player, () -> {
+        bumpPlayerEpoch(uuid);
+        boolean wasTabTracked = tabManager.isTracked(uuid);
+        Runnable clearVisuals = () -> {
             player.hideBossBar(bossBar);
             sidebarRenderer.clear(player);
-            tabManager.clear(player, serverMode);
-        }, () -> {
+            tabManager.clear(player, serverMode, wasTabTracked);
+        };
+        if (synchronousShutdown || !scheduler.isPluginEnabled()) {
+            try {
+                clearVisuals.run();
+            } catch (Throwable ignored) {
+                // During Folia shutdown some entity region operations may reject cross-thread calls.
+            } finally {
+                sidebarRenderer.clearByUuid(uuid);
+                tabManager.clearByUuid(uuid);
+            }
+            return;
+        }
+        scheduler.runForEntity(player, clearVisuals, () -> {
             sidebarRenderer.clearByUuid(uuid);
             tabManager.clearByUuid(uuid);
         });
     }
 
     public void clearAll() {
+        epochSequence.incrementAndGet();
+        epochByPlayer.clear();
         sidebarRenderer.clearAll();
         tabManager.clearAll();
+    }
+
+    private long getOrInitEpoch(@NotNull UUID playerId) {
+        return epochByPlayer.computeIfAbsent(playerId, ignored -> epochSequence.incrementAndGet());
+    }
+
+    private long bumpPlayerEpoch(@NotNull UUID playerId) {
+        long next = epochSequence.incrementAndGet();
+        epochByPlayer.put(playerId, next);
+        return next;
+    }
+
+    private boolean isCurrentEpoch(@NotNull UUID playerId, long expectedEpoch) {
+        return epochByPlayer.getOrDefault(playerId, -1L) == expectedEpoch;
     }
 
     public void updateAll(
@@ -163,8 +208,13 @@ public final class MatchHudManager {
                     player.getName()
             );
 
+            UUID uuid = player.getUniqueId();
+            long expectedEpoch = getOrInitEpoch(uuid);
+            if (!scheduler.isPluginEnabled()) {
+                continue;
+            }
             scheduler.runForEntity(player, () -> {
-                if (!player.isOnline()) {
+                if (!player.isOnline() || !isCurrentEpoch(uuid, expectedEpoch)) {
                     return;
                 }
                 player.showBossBar(bossBar);

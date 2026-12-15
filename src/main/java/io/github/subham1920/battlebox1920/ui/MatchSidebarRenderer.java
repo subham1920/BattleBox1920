@@ -128,9 +128,12 @@ public final class MatchSidebarRenderer {
             player.sendActionBar(Component.empty());
             return;
         }
-        if (removed != null) {
-            ScoreboardManager manager = Bukkit.getScoreboardManager();
-            if (manager != null && player.getScoreboard() == removed.scoreboard()) {
+        ScoreboardManager manager = Bukkit.getScoreboardManager();
+        if (manager != null) {
+            Scoreboard current = player.getScoreboard();
+            if ((removed != null && current == removed.scoreboard())
+                    || (current != null && current != manager.getMainScoreboard()
+                    && current.getObjective(OBJECTIVE_NAME) != null)) {
                 player.setScoreboard(manager.getMainScoreboard());
             }
         }

@@ -81,7 +81,10 @@ public enum SqlDialect {
                     INSERT INTO bb_player_stats (uuid, last_known_name)
                     VALUES (?, ?)
                     ON CONFLICT(uuid) DO UPDATE SET
-                        last_known_name = excluded.last_known_name
+                        last_known_name = CASE
+                            WHEN excluded.last_known_name = 'Unknown' THEN bb_player_stats.last_known_name
+                            ELSE excluded.last_known_name
+                        END
                     """;
         }
 
@@ -381,7 +384,7 @@ public enum SqlDialect {
                 INSERT INTO bb_player_stats (uuid, last_known_name)
                 VALUES (?, ?)
                 ON DUPLICATE KEY UPDATE
-                    last_known_name = VALUES(last_known_name)
+                    last_known_name = IF(VALUES(last_known_name) = 'Unknown', last_known_name, VALUES(last_known_name))
                 """;
     }
 

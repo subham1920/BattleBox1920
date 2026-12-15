@@ -7,11 +7,20 @@ import io.github.subham1920.battlebox1920.config.StorageType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -233,6 +242,96 @@ class SqlStatsRepositoryTest {
             assertEquals(1, repo.getTopPlayers(LeaderboardMetric.KILLS, 10).join().size());
         } finally {
             repo.close();
+        }
+    }
+
+    @Test
+    void multiThreadedConcurrentReadNeverPoisonsLeaderboardCacheAfterInvalidate() throws Exception {
+        BattleBoxConfig.StorageConfig storageCfg = new BattleBoxConfig.StorageConfig(
+                StorageType.SQLITE, "localhost", 3306, "bb_race", "root", "", 2
+        );
+        HikariConfig hikari = new HikariConfig();
+        SqlDialect.SQLITE.configureHikari(hikari, storageCfg, tempDir.resolve("race"));
+        Files.createDirectories(tempDir.resolve("race"));
+        hikari.setMaximumPoolSize(2);
+        HikariDataSource realDs = new HikariDataSource(hikari);
+
+        LeaderboardCache cache = new LeaderboardCache(Duration.ofSeconds(30));
+        SqlStatsRepository seedRepo = new SqlStatsRepository(realDs, SqlDialect.SQLITE, 1, cache);
+        seedRepo.initialize().join();
+        UUID p1 = UUID.randomUUID();
+        seedRepo.recordRoundResult(p1, "Alice", 1, 0, 0, 50, RoundOutcome.WIN).join();
+        cache.invalidateAll();
+
+        CountDownLatch readerRanSelect = new CountDownLatch(1);
+        CountDownLatch writerInvalidated = new CountDownLatch(1);
+        AtomicBoolean pauseNextTopSelect = new AtomicBoolean(true);
+
+        HikariDataSource racingDs = new HikariDataSource() {
+            @Override
+            public Connection getConnection() throws SQLException {
+                Connection realConn = realDs.getConnection();
+                return (Connection) Proxy.newProxyInstance(
+                        Connection.class.getClassLoader(),
+                        new Class<?>[]{Connection.class},
+                        (cp, cm, ca) -> {
+                            if (cm.getName().equals("prepareStatement") && ca[0] instanceof String sql
+                                    && sql.contains("ORDER BY") && pauseNextTopSelect.compareAndSet(true, false)) {
+                                PreparedStatement realStmt = (PreparedStatement) cm.invoke(realConn, ca);
+                                return Proxy.newProxyInstance(
+                                        PreparedStatement.class.getClassLoader(),
+                                        new Class<?>[]{PreparedStatement.class},
+                                        (sp, sm, sa) -> {
+                                            Object res = sm.invoke(realStmt, sa);
+                                            if (sm.getName().equals("executeQuery")) {
+                                                ResultSet realRs = (ResultSet) res;
+                                                return Proxy.newProxyInstance(
+                                                        ResultSet.class.getClassLoader(),
+                                                        new Class<?>[]{ResultSet.class},
+                                                        (rp, rm, ra) -> {
+                                                            Object rsRes = rm.invoke(realRs, ra);
+                                                            if (rm.getName().equals("next") && Boolean.FALSE.equals(rsRes)) {
+                                                                readerRanSelect.countDown();
+                                                                writerInvalidated.await(5, TimeUnit.SECONDS);
+                                                            }
+                                                            return rsRes;
+                                                        }
+                                                );
+                                            }
+                                            return res;
+                                        }
+                                );
+                            }
+                            return cm.invoke(realConn, ca);
+                        }
+                );
+            }
+
+            @Override
+            public boolean isClosed() {
+                return realDs.isClosed();
+            }
+
+            @Override
+            public void close() {
+                realDs.close();
+            }
+        };
+
+        SqlStatsRepository racingRepo = new SqlStatsRepository(racingDs, SqlDialect.POSTGRESQL, 2, cache);
+        try {
+            CompletableFuture<List<LeaderboardEntry>> readFuture = racingRepo.getTopPlayers(LeaderboardMetric.POINTS, 5);
+            assertTrue(readerRanSelect.await(5, TimeUnit.SECONDS));
+
+            racingRepo.recordRoundResult(p1, "Alice", 1, 0, 0, 100, RoundOutcome.WIN).join();
+            writerInvalidated.countDown();
+
+            assertEquals(50, readFuture.join().getFirst().value());
+            assertEquals(150, racingRepo.getTopPlayers(LeaderboardMetric.POINTS, 5).join().getFirst().value(),
+                    "Stale concurrent read must not overwrite LeaderboardCache after invalidation");
+        } finally {
+            racingRepo.close();
+            seedRepo.close();
         }
     }
 }

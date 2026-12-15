@@ -26,6 +26,10 @@ public final class FoliaScheduler {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
     }
 
+    public boolean isPluginEnabled() {
+        return plugin.isEnabled();
+    }
+
     // --- Global region ---
 
     public @NotNull ScheduledTask runGlobal(@NotNull Runnable task) {

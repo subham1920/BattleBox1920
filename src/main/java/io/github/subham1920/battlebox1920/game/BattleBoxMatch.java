@@ -88,6 +88,7 @@ public final class BattleBoxMatch {
     private volatile int secondsLeft = 0;
     private volatile int totalPhaseSeconds = 0;
     private volatile boolean startedWithMultipleTeams = false;
+    private volatile boolean resettingBetweenRounds = false;
 
     public BattleBoxMatch(
             @NotNull Plugin plugin,
@@ -357,6 +358,15 @@ public final class BattleBoxMatch {
     }
 
     public synchronized void leavePlayer(@NotNull UUID playerId, @NotNull String playerName, boolean shuttingDown) {
+        removePlayer(playerId, playerName, shuttingDown, false);
+    }
+
+    private synchronized void removePlayer(
+            @NotNull UUID playerId,
+            @NotNull String playerName,
+            boolean shuttingDown,
+            boolean disconnecting
+    ) {
         MatchPlayerState removed = playerStates.remove(playerId);
         if (removed == null) {
             return;
@@ -364,23 +374,33 @@ public final class BattleBoxMatch {
         TeamColor previousTeam = removed.team();
         roster.remove(playerId);
         kitTracker.releasePlayer(playerId);
-        pendingSnapshotStore.remove(playerId);
         onPlayerRemoved.accept(playerId);
 
         if (!shuttingDown) {
             ServerMode serverMode = configSupplier.get().serverMode();
-            platform.restoreOnLeaveOrReset(
-                    playerId,
-                    arena,
-                    removed.preMatchSnapshot(),
-                    serverMode,
-                    playerStates.keySet(),
-                    false
-            );
+            boolean shouldPreserveOfflineSnapshot = disconnecting || !platform.isPlayerOnline(playerId);
+            if (shouldPreserveOfflineSnapshot) {
+                if (removed.preMatchSnapshot() != null
+                        && !removed.isParkedOutsideArena()
+                        && serverMode == ServerMode.MULTI_ARENA) {
+                    pendingSnapshotStore.store(playerId, removed.preMatchSnapshot());
+                }
+                platform.cleanupOnDisconnect(playerId, serverMode);
+            } else {
+                pendingSnapshotStore.remove(playerId);
+                platform.restoreOnLeaveOrReset(
+                        playerId,
+                        arena,
+                        removed.preMatchSnapshot(),
+                        serverMode,
+                        playerStates.keySet(),
+                        false
+                );
+            }
             broadcastKey("match.left", Placeholder.unparsed("player", playerName));
 
             if (state == MatchState.KIT_SELECTION && previousTeam != null) {
-                platform.refreshKitSelectorForTeam(previousTeam);
+                platform.refreshKitSelectorForTeam(previousTeam, kitTracker);
             }
 
             if (playerStates.isEmpty() || connectedPlayerCount() == 0) {
@@ -413,9 +433,13 @@ public final class BattleBoxMatch {
 
     public synchronized void handleUnexpectedDisconnect(@NotNull UUID playerId, @NotNull String playerName) {
         BattleBoxConfig.RejoinConfig rejoinCfg = configSupplier.get().rejoin();
-        if (!rejoinCfg.enabled()
-                || (state != MatchState.KIT_SELECTION && state != MatchState.ACTIVE && state != MatchState.ROUND_END)) {
-            leavePlayer(playerId, playerName, false);
+        boolean interRoundReset = state == MatchState.RESETTING && resettingBetweenRounds;
+        boolean rejoinableState = state == MatchState.KIT_SELECTION
+                || state == MatchState.ACTIVE
+                || state == MatchState.ROUND_END
+                || interRoundReset;
+        if (!rejoinCfg.enabled() || !rejoinableState) {
+            removePlayer(playerId, playerName, false, true);
             return;
         }
 
@@ -425,13 +449,14 @@ public final class BattleBoxMatch {
         }
 
         mp.setDisconnected(true);
+        mp.setParkedOutsideArena(false);
         onPlayerRemoved.accept(playerId);
 
         String kitId = kitTracker.getSelectedKitId(playerId).orElse(null);
         if (state == MatchState.KIT_SELECTION) {
             kitTracker.releasePlayer(playerId);
             if (mp.team() != null) {
-                platform.refreshKitSelectorForTeam(mp.team());
+                platform.refreshKitSelectorForTeam(mp.team(), kitTracker);
             }
         } else if (state == MatchState.ACTIVE && mp.isAlive()) {
             UUID killer = mp.recentDamager(platform.currentTimeMillis());
@@ -472,6 +497,27 @@ public final class BattleBoxMatch {
         notifySignUpdate();
     }
 
+    public synchronized boolean parkReconnectingPlayerOutsideArena(@NotNull UUID playerId) {
+        MatchPlayerState mp = playerStates.get(playerId);
+        if (mp == null || !mp.isDisconnected()) {
+            return false;
+        }
+        if (mp.isParkedOutsideArena()) {
+            return true;
+        }
+        ServerMode serverMode = configSupplier.get().serverMode();
+        platform.restoreOnLeaveOrReset(
+                playerId,
+                arena,
+                mp.preMatchSnapshot(),
+                serverMode,
+                playerStates.keySet(),
+                false
+        );
+        mp.setParkedOutsideArena(true);
+        return true;
+    }
+
     public synchronized boolean rejoinPlayer(@NotNull Player player, @NotNull RejoinSession session) {
         return rejoinPlayer(player.getUniqueId(), player.getName(), session);
     }
@@ -481,7 +527,11 @@ public final class BattleBoxMatch {
             @NotNull String playerName,
             @NotNull RejoinSession session
     ) {
-        if (state != MatchState.KIT_SELECTION && state != MatchState.ACTIVE && state != MatchState.ROUND_END) {
+        boolean interRoundReset = state == MatchState.RESETTING && resettingBetweenRounds;
+        if (state != MatchState.KIT_SELECTION
+                && state != MatchState.ACTIVE
+                && state != MatchState.ROUND_END
+                && !interRoundReset) {
             return false;
         }
         MatchPlayerState mp = playerStates.get(playerId);
@@ -492,19 +542,23 @@ public final class BattleBoxMatch {
             return false;
         }
 
+        if (mp.isParkedOutsideArena()) {
+            mp.setParkedOutsideArena(false);
+            mp.setPreMatchSnapshot(platform.capturePreMatchSnapshot(playerId, configSupplier.get().serverMode()));
+        }
         mp.setDisconnected(false);
         pendingSnapshotStore.remove(playerId);
         if (session.kitId() != null && kitTracker.getSelectedKitId(playerId).isEmpty() && mp.team() != null) {
             kitTracker.selectKit(mp.team(), playerId, session.kitId());
             if (state == MatchState.KIT_SELECTION) {
-                platform.refreshKitSelectorForTeam(mp.team());
+                platform.refreshKitSelectorForTeam(mp.team(), kitTracker);
             }
         }
         if (state == MatchState.ACTIVE) {
             mp.setAlive(false);
-        } else if (state == MatchState.KIT_SELECTION) {
+        } else {
             mp.setAlive(true);
-            if (mp.team() != null && kitTracker.getSelectedKitId(playerId).isEmpty()) {
+            if (state == MatchState.KIT_SELECTION && mp.team() != null && kitTracker.getSelectedKitId(playerId).isEmpty()) {
                 kitTracker.assignDefaultUnclaimedKit(mp.team(), playerId);
             }
         }
@@ -588,9 +642,11 @@ public final class BattleBoxMatch {
         secondsLeft = 0;
         totalPhaseSeconds = 0;
         startedWithMultipleTeams = false;
+        resettingBetweenRounds = false;
         state = MatchState.RESETTING;
         notifySignUpdate();
-        watch(resetStrategy.resetArena(arena).thenRun(() -> platform.runGlobal(() -> finishAbortReset(expectedEpoch))),
+        watch(resetStrategy.resetArena(arena).whenComplete((ignored, error) ->
+                platform.runGlobal(() -> finishAbortReset(expectedEpoch))),
                 "resetting arena after abort " + arena.id());
     }
 
@@ -699,6 +755,7 @@ public final class BattleBoxMatch {
         secondsLeft = 0;
         totalPhaseSeconds = 0;
         startedWithMultipleTeams = false;
+        resettingBetweenRounds = false;
         state = MatchState.WAITING;
         notifySignUpdate();
     }
@@ -758,10 +815,17 @@ public final class BattleBoxMatch {
             case ROUND_END -> {
                 if (secondsLeft <= 0) {
                     if (currentRound < totalRounds) {
+                        resettingBetweenRounds = true;
                         state = MatchState.RESETTING;
                         long expectedEpoch = transitionEpoch.get();
-                        watch(resetStrategy.resetArena(arena).thenRun(() ->
-                                platform.runGlobal(() -> startNextRound(expectedEpoch))),
+                        watch(resetStrategy.resetArena(arena).whenComplete((ignored, error) ->
+                                platform.runGlobal(() -> {
+                                    if (error != null) {
+                                        recoverFromFailedReset(expectedEpoch, "inter-round reset");
+                                    } else {
+                                        startNextRound(expectedEpoch);
+                                    }
+                                })),
                                 "resetting arena between rounds in " + arena.id());
                     } else {
                         endMatch();
@@ -801,11 +865,18 @@ public final class BattleBoxMatch {
         }
         kitTracker.clearAll();
 
+        resettingBetweenRounds = true;
         state = MatchState.RESETTING;
         long expectedEpoch = transitionEpoch.incrementAndGet();
         platform.fireMatchStart(arena, Set.copyOf(playerStates.keySet()), arena.gameMode());
-        watch(resetStrategy.captureBaseline(arena).thenRun(() ->
-                platform.runGlobal(() -> startNextRound(expectedEpoch))),
+        watch(resetStrategy.captureBaseline(arena).whenComplete((ignored, error) ->
+                platform.runGlobal(() -> {
+                    if (error != null) {
+                        recoverFromFailedReset(expectedEpoch, "baseline capture");
+                    } else {
+                        startNextRound(expectedEpoch);
+                    }
+                })),
                 "capturing baseline at match start in " + arena.id());
     }
 
@@ -813,6 +884,7 @@ public final class BattleBoxMatch {
         if (transitionEpoch.get() != expectedEpoch || state != MatchState.RESETTING) {
             return;
         }
+        resettingBetweenRounds = false;
         if (playerStates.isEmpty()) {
             state = MatchState.WAITING;
             return;
@@ -1133,6 +1205,7 @@ public final class BattleBoxMatch {
     }
 
     private synchronized void finishAndResetMatch() {
+        resettingBetweenRounds = false;
         state = MatchState.RESETTING;
         long expectedEpoch = transitionEpoch.incrementAndGet();
         rejoinRegistry.clearArena(arena.id());
@@ -1140,7 +1213,8 @@ public final class BattleBoxMatch {
         kitTracker.clearAll();
         notifySignUpdate();
 
-        watch(resetStrategy.resetArena(arena).thenRun(() -> platform.runGlobal(() -> finishResetOnGlobal(expectedEpoch))),
+        watch(resetStrategy.resetArena(arena).whenComplete((ignored, error) ->
+                platform.runGlobal(() -> finishResetOnGlobal(expectedEpoch))),
                 "resetting match after completion in " + arena.id());
     }
 
@@ -1148,6 +1222,7 @@ public final class BattleBoxMatch {
         if (transitionEpoch.get() != expectedEpoch) {
             return;
         }
+        resettingBetweenRounds = false;
         ServerMode serverMode = configSupplier.get().serverMode();
         List<UUID> participantsSnapshot = List.copyOf(playerStates.keySet());
         if (serverMode == ServerMode.MULTI_ARENA) {
@@ -1157,14 +1232,16 @@ public final class BattleBoxMatch {
                 onPlayerRemoved.accept(uuid);
                 if (mp != null) {
                     if (platform.isPlayerOnline(uuid)) {
-                        platform.restoreOnLeaveOrReset(
-                                uuid,
-                                arena,
-                                mp.preMatchSnapshot(),
-                                serverMode,
-                                participantsSnapshot,
-                                false
-                        );
+                        if (!mp.isParkedOutsideArena()) {
+                            platform.restoreOnLeaveOrReset(
+                                    uuid,
+                                    arena,
+                                    mp.preMatchSnapshot(),
+                                    serverMode,
+                                    participantsSnapshot,
+                                    false
+                            );
+                        }
                     } else {
                         storePendingSnapshotIfDisconnected(mp);
                     }
@@ -1198,14 +1275,15 @@ public final class BattleBoxMatch {
             }
             kitTracker.clearAll();
             platform.clearSpectators();
-            platform.clearHud();
             for (MatchPlayerState mp : playerStates.values()) {
                 mp.resetMatchCounters();
                 roster.addUnassigned(mp.uuid());
                 mp.setTeam(null);
+                mp.setParkedOutsideArena(false);
                 platform.detachHud(mp.uuid(), ServerMode.DEDICATED);
                 platform.resetDedicatedPlayerToLobby(mp.uuid(), arena, remainingSnapshot);
             }
+            platform.clearHud();
             currentRound = 0;
             startedWithMultipleTeams = false;
             if (playerStates.size() >= 2) {
@@ -1224,9 +1302,58 @@ public final class BattleBoxMatch {
 
     private synchronized void finishAbortReset(long expectedEpoch) {
         if (transitionEpoch.get() == expectedEpoch && state == MatchState.RESETTING && playerStates.isEmpty()) {
+            resettingBetweenRounds = false;
             state = MatchState.WAITING;
             notifySignUpdate();
         }
+    }
+
+    private synchronized void recoverFromFailedReset(long expectedEpoch, @NotNull String phase) {
+        if (transitionEpoch.get() != expectedEpoch || state != MatchState.RESETTING) {
+            return;
+        }
+        resettingBetweenRounds = false;
+        logger.severe("Match in arena " + arena.id() + " aborted due to failure during " + phase + ".");
+        String reason = MessageManager.global().raw("match.reset-failed-abort");
+        rejoinRegistry.clearArena(arena.id());
+        platform.cancelTimedOrbs(arena.id());
+        kitTracker.clearAll();
+        ServerMode serverMode = configSupplier.get().serverMode();
+        List<UUID> participantsSnapshot = List.copyOf(playerStates.keySet());
+        for (UUID uuid : participantsSnapshot) {
+            MatchPlayerState mp = playerStates.remove(uuid);
+            roster.remove(uuid);
+            onPlayerRemoved.accept(uuid);
+            if (mp != null) {
+                if (platform.isPlayerOnline(uuid)) {
+                    platform.sendMiniMessage(uuid, reason);
+                    if (!mp.isParkedOutsideArena()) {
+                        platform.restoreOnLeaveOrReset(
+                                uuid,
+                                arena,
+                                mp.preMatchSnapshot(),
+                                serverMode,
+                                participantsSnapshot,
+                                false
+                        );
+                    }
+                } else {
+                    storePendingSnapshotIfDisconnected(mp);
+                }
+            }
+        }
+        platform.clearSpectators();
+        platform.clearHud();
+        centerTracker.reset();
+        for (TeamColor color : TeamColor.values()) {
+            teamScores.put(color, 0);
+        }
+        currentRound = 0;
+        secondsLeft = 0;
+        totalPhaseSeconds = 0;
+        startedWithMultipleTeams = false;
+        state = MatchState.WAITING;
+        notifySignUpdate();
     }
 
     private void refreshHud() {
@@ -1323,11 +1450,13 @@ public final class BattleBoxMatch {
         secondsLeft = 0;
         totalPhaseSeconds = 0;
         startedWithMultipleTeams = false;
+        resettingBetweenRounds = false;
         platform.cancelTimedOrbs(arena.id());
         if (previousState != MatchState.WAITING && previousState != MatchState.STARTING) {
             state = MatchState.RESETTING;
             notifySignUpdate();
-            watch(resetStrategy.resetArena(arena).thenRun(() -> platform.runGlobal(() -> finishAbortReset(expectedEpoch))),
+            watch(resetStrategy.resetArena(arena).whenComplete((ignored, error) ->
+                    platform.runGlobal(() -> finishAbortReset(expectedEpoch))),
                     "resetting empty match arena " + arena.id());
         } else {
             state = MatchState.WAITING;
@@ -1337,6 +1466,7 @@ public final class BattleBoxMatch {
 
     private void storePendingSnapshotIfDisconnected(@NotNull MatchPlayerState mp) {
         if (mp.isDisconnected()
+                && !mp.isParkedOutsideArena()
                 && mp.preMatchSnapshot() != null
                 && configSupplier.get().serverMode() == ServerMode.MULTI_ARENA) {
             pendingSnapshotStore.store(mp.uuid(), mp.preMatchSnapshot());

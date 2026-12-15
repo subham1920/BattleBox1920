@@ -120,7 +120,7 @@ public final class MatchListener implements Listener {
         }
 
         UUID attackerUuid = resolveAttackerUuid(event);
-        if (attackerUuid != null && match.isSpectating(attackerUuid)) {
+        if (attackerUuid != null && match.isSpectating(attackerUuid) && isDirectSpectatorHit(event)) {
             event.setCancelled(true);
             return;
         }
@@ -446,7 +446,7 @@ public final class MatchListener implements Listener {
     ) {
         try {
             switch (type) {
-                case CHOOSE_TEAM -> TeamSelectorGui.open(player, match);
+                case CHOOSE_TEAM -> TeamSelectorGui.open(player, match, scheduler);
                 case SELECT_KIT -> match.openKitSelector(player);
                 case SPECTATE_PLAYER -> SpectatorTeleporterGui.open(player, match, scheduler);
                 case LEAVE_MATCH -> matchManager.leaveMatch(player);
@@ -459,6 +459,14 @@ public final class MatchListener implements Listener {
                     t
             );
         }
+    }
+
+    private static boolean isDirectSpectatorHit(@NotNull EntityDamageEvent event) {
+        if (event instanceof EntityDamageByEntityEvent byEntity) {
+            return byEntity.getDamager() instanceof Player;
+        }
+        return !event.getDamageSource().isIndirect()
+                && event.getCause() != EntityDamageEvent.DamageCause.MAGIC;
     }
 
     private static @Nullable UUID resolveAttackerUuid(@NotNull EntityDamageEvent event) {

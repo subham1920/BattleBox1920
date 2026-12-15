@@ -47,6 +47,10 @@ public final class SpectatorManager {
         spectators.clear();
     }
 
+    public void removeSpectator(@NotNull UUID playerId) {
+        spectators.remove(Objects.requireNonNull(playerId, "playerId"));
+    }
+
     /**
      * Places {@code spectator} into Adventure-Flight spectator mode and hides them from all alive
      * match participants while keeping spectators mutually visible.

@@ -161,8 +161,12 @@ public final class TimedOrbManager {
                 continue;
             }
             for (ActiveTimedOrb entry : set) {
-                entry.cancelTaskOnly();
-                entry.removeMarker();
+                try {
+                    entry.cancelTaskOnly();
+                    entry.removeMarker();
+                } catch (Throwable ignored) {
+                    // During Folia/Paper disable, entities may already be torn down.
+                }
             }
         }
     }

@@ -203,7 +203,7 @@ final class BukkitMatchPlatform implements MatchPlatform {
             spectatorManager.restoreCombatOrLobbyState(player, snapshot, GameMode.ADVENTURE);
             resetPlayerVitals(player, GameMode.ADVENTURE);
             hotbarItems.giveKitSelectionHotbar(player);
-            KitSelectorGui.open(player, arena, team, kitManager, kitTracker, loadoutApplier);
+            KitSelectorGui.open(player, arena, team, kitManager, kitTracker, loadoutApplier, scheduler);
         };
         if (world != null && teamData != null && teamData.spawn() != null) {
             ErrorLogger.global().handleFuture(
@@ -227,13 +227,18 @@ final class BukkitMatchPlatform implements MatchPlatform {
     ) {
         Player player = Bukkit.getPlayer(playerId);
         if (player != null && player.isOnline()) {
-            KitSelectorGui.open(player, arena, team, kitManager, kitTracker, loadoutApplier);
+            KitSelectorGui.open(player, arena, team, kitManager, kitTracker, loadoutApplier, scheduler);
         }
     }
 
     @Override
     public void refreshKitSelectorForTeam(@NotNull TeamColor team) {
-        KitSelectorGui.refreshAllViewersForTeam(team);
+        KitSelectorGui.refreshAllViewersForTeam(team, null, scheduler);
+    }
+
+    @Override
+    public void refreshKitSelectorForTeam(@NotNull TeamColor team, @NotNull KitSelectionTracker kitTracker) {
+        KitSelectorGui.refreshAllViewersForTeam(team, kitTracker, scheduler);
     }
 
     @Override
@@ -342,7 +347,7 @@ final class BukkitMatchPlatform implements MatchPlatform {
                         resetPlayerVitals(player, GameMode.ADVENTURE);
                         hotbarItems.giveKitSelectionHotbar(player);
                         hudManager.attachPlayer(player);
-                        KitSelectorGui.open(player, arena, team, kitManager, kitTracker, loadoutApplier);
+                        KitSelectorGui.open(player, arena, team, kitManager, kitTracker, loadoutApplier, scheduler);
                         MessageManager.global().send(player, "match.reconnected-kit");
                     }, null)),
                     "teleporting rejoining kit-selection player in " + arena.id()
@@ -378,8 +383,9 @@ final class BukkitMatchPlatform implements MatchPlatform {
             return;
         }
         List<UUID> participantSnapshot = List.copyOf(participants);
-        if (synchronousShutdown || !plugin.isEnabled()) {
-            hudManager.detachPlayer(player, serverMode);
+        boolean syncShutdown = synchronousShutdown || !plugin.isEnabled();
+        if (syncShutdown) {
+            hudManager.detachPlayer(player, serverMode, true);
             if (snapshot != null && serverMode == ServerMode.MULTI_ARENA) {
                 MatchPlayerState.PlayerSnapshot.prepareForSafeTeleport(player);
                 spectatorManager.restoreCombatOrLobbyState(player, participantSnapshot, snapshot.gameMode());
@@ -396,7 +402,7 @@ final class BukkitMatchPlatform implements MatchPlatform {
             return;
         }
 
-        hudManager.detachPlayer(player, serverMode);
+        hudManager.detachPlayer(player, serverMode, false);
         if (snapshot != null && serverMode == ServerMode.MULTI_ARENA) {
             safeTeleportToSnapshot(player, snapshot, participantSnapshot);
         } else if (serverMode == ServerMode.DEDICATED) {
@@ -561,10 +567,19 @@ final class BukkitMatchPlatform implements MatchPlatform {
     }
 
     @Override
+    public void cleanupOnDisconnect(@NotNull UUID playerId, @NotNull ServerMode serverMode) {
+        spectatorManager.removeSpectator(playerId);
+        Player player = Bukkit.getPlayer(playerId);
+        if (player != null) {
+            hudManager.detachPlayer(player, serverMode, true);
+        }
+    }
+
+    @Override
     public void detachHud(@NotNull UUID playerId, @NotNull ServerMode serverMode) {
         Player player = Bukkit.getPlayer(playerId);
         if (player != null) {
-            hudManager.detachPlayer(player, serverMode);
+            hudManager.detachPlayer(player, serverMode, !plugin.isEnabled());
         }
     }
 

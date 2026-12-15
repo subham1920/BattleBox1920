@@ -224,7 +224,7 @@ public final class MatchManager implements CombatContext {
             }
             return false;
         }
-        RejoinSession session = rejoinRegistry.consumeValid(player.getUniqueId()).orElse(null);
+        RejoinSession session = rejoinRegistry.peekValid(player.getUniqueId()).orElse(null);
         if (session == null) {
             if (!auto) {
                 msgs.send(player, "match.rejoin-none");
@@ -233,9 +233,12 @@ public final class MatchManager implements CombatContext {
         }
         BattleBoxMatch match = matchesByArena.get(session.arenaId());
         if (match == null || !match.rejoinPlayer(player, session)) {
+            rejoinRegistry.consumeIfMatches(player.getUniqueId(), session);
+            restorePendingSnapshotIfAny(player);
             msgs.send(player, "match.rejoin-already-ended");
             return false;
         }
+        rejoinRegistry.consumeIfMatches(player.getUniqueId(), session);
         matchByPlayer.put(player.getUniqueId(), match);
         return true;
     }
@@ -251,8 +254,18 @@ public final class MatchManager implements CombatContext {
                 }, null, 5L);
                 return;
             }
+            RejoinSession pendingSession = rejoinRegistry.peekValid(player.getUniqueId()).orElse(null);
             scheduler.runForEntityDelayed(player, () -> {
-                if (player.isOnline() && rejoinRegistry.peekValid(player.getUniqueId()).isPresent()) {
+                if (!player.isOnline()) {
+                    return;
+                }
+                if (pendingSession != null) {
+                    BattleBoxMatch match = matchesByArena.get(pendingSession.arenaId());
+                    if (match != null && !matchByPlayer.containsKey(player.getUniqueId())) {
+                        match.parkReconnectingPlayerOutsideArena(player.getUniqueId());
+                    }
+                }
+                if (rejoinRegistry.peekValid(player.getUniqueId()).isPresent()) {
                     MessageManager.global().send(player, "match.rejoin-prompt");
                 }
             }, null, 10L);
@@ -260,24 +273,7 @@ public final class MatchManager implements CombatContext {
                 return;
             }
         } else {
-            MatchPlayerState.PlayerSnapshot pending = pendingSnapshotRestores.consume(player.getUniqueId());
-            if (pending != null) {
-                scheduler.runForEntityDelayed(player, () -> {
-                    if (!player.isOnline()) {
-                        return;
-                    }
-                    MatchPlayerState.PlayerSnapshot.prepareForSafeTeleport(player);
-                    new ErrorLogger(logger).handleFuture(
-                            player.teleportAsync(pending.location()).thenRun(() -> scheduler.runForEntity(player, () -> {
-                                if (player.isOnline()) {
-                                    pending.restoreTo(player);
-                                    MessageManager.global().send(player, "match.snapshot-restored");
-                                }
-                            }, null)),
-                            "restoring expired-rejoin snapshot for " + player.getName()
-                    );
-                }, null, 5L);
-            }
+            restorePendingSnapshotIfAny(player);
         }
         if (cfg.serverMode() != ServerMode.DEDICATED) {
             return;
@@ -287,6 +283,27 @@ public final class MatchManager implements CombatContext {
                 joinArena(player, null);
             }
         }, null, 5L);
+    }
+
+    private void restorePendingSnapshotIfAny(@NotNull Player player) {
+        MatchPlayerState.PlayerSnapshot pending = pendingSnapshotRestores.consume(player.getUniqueId());
+        if (pending != null) {
+            scheduler.runForEntityDelayed(player, () -> {
+                if (!player.isOnline()) {
+                    return;
+                }
+                MatchPlayerState.PlayerSnapshot.prepareForSafeTeleport(player);
+                new ErrorLogger(logger).handleFuture(
+                        player.teleportAsync(pending.location()).thenRun(() -> scheduler.runForEntity(player, () -> {
+                            if (player.isOnline()) {
+                                pending.restoreTo(player);
+                                MessageManager.global().send(player, "match.snapshot-restored");
+                            }
+                        }, null)),
+                        "restoring expired-rejoin snapshot for " + player.getName()
+                );
+            }, null, 5L);
+        }
     }
 
     public void handleQuit(@NotNull Player player) {
@@ -299,7 +316,11 @@ public final class MatchManager implements CombatContext {
 
     public void shutdownAll() {
         for (BattleBoxMatch match : List.copyOf(matchesByArena.values())) {
-            match.shutdown();
+            try {
+                match.shutdown();
+            } catch (Throwable t) {
+                new ErrorLogger(logger).log("shutting down match for arena " + match.arena().id(), t);
+            }
         }
         matchesByArena.clear();
         matchByPlayer.clear();
@@ -379,14 +400,39 @@ public final class MatchManager implements CombatContext {
         return m1 != null && m1 == m2 && m1.areTeammates(first, second);
     }
 
+    /**
+     * Evicts idle ({@code WAITING} with zero players) cached matches whose arena definition was
+     * edited or deleted so the next join binds to the latest {@link ArenaDefinition}.
+     */
+    public void invalidateArena(@org.jetbrains.annotations.Nullable String arenaId) {
+        if (arenaId == null) {
+            for (String key : List.copyOf(matchesByArena.keySet())) {
+                invalidateArena(key);
+            }
+            return;
+        }
+        BattleBoxMatch existing = matchesByArena.get(arenaId);
+        if (existing == null || existing.isRunningMatch() || existing.playerCount() > 0) {
+            return;
+        }
+        ArenaDefinition latest = arenaManager.find(arenaId).orElse(null);
+        if (latest == null || !existing.arena().equals(latest)) {
+            if (matchesByArena.remove(arenaId, existing)) {
+                existing.shutdown();
+            }
+        }
+    }
+
     @Override
     public @Nullable String activeArenaId(@NotNull Location location) {
         if (location.getWorld() == null) {
             return null;
         }
-        String worldName = location.getWorld().getName();
         for (BattleBoxMatch match : matchesByArena.values()) {
             ArenaDefinition arena = match.arena();
+            if (!match.isRunningMatch() && arenaManager.find(arena.id()).isEmpty()) {
+                continue;
+            }
             if (arena.containsLocation(location)) {
                 return arena.id();
             }
@@ -395,26 +441,33 @@ public final class MatchManager implements CombatContext {
     }
 
     private @NotNull BattleBoxMatch getOrCreateMatch(@NotNull ArenaDefinition arena) {
-        return matchesByArena.computeIfAbsent(arena.id(), ignored -> new BattleBoxMatch(
-                plugin,
-                arena,
-                scheduler,
-                configSupplier,
-                scoreboardConfigSupplier,
-                tabConfigSupplier,
-                resetStrategy,
-                timedOrbManager,
-                itemRegistry,
-                kitManager,
-                loadoutApplier,
-                statsRepositorySupplier.get(),
-                hotbarItems,
-                rejoinRegistry,
-                pendingSnapshotRestores,
-                logger,
-                matchByPlayer::remove,
-                arenaId -> arenaStatusListener.accept(arenaId)
-        ));
+        return matchesByArena.compute(arena.id(), (ignored, existing) -> {
+            if (existing != null) {
+                if (existing.isRunningMatch() || existing.playerCount() > 0 || existing.arena().equals(arena)) {
+                    return existing;
+                }
+            }
+            return new BattleBoxMatch(
+                    plugin,
+                    arena,
+                    scheduler,
+                    configSupplier,
+                    scoreboardConfigSupplier,
+                    tabConfigSupplier,
+                    resetStrategy,
+                    timedOrbManager,
+                    itemRegistry,
+                    kitManager,
+                    loadoutApplier,
+                    statsRepositorySupplier.get(),
+                    hotbarItems,
+                    rejoinRegistry,
+                    pendingSnapshotRestores,
+                    logger,
+                    matchByPlayer::remove,
+                    arenaId -> arenaStatusListener.accept(arenaId)
+            );
+        });
     }
 
     private @NotNull Optional<ArenaDefinition> findBestAvailableArena(@Nullable GameModeType modeFilter) {

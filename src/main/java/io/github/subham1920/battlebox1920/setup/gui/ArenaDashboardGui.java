@@ -13,6 +13,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.Inventory;
@@ -33,6 +34,7 @@ import java.util.function.Supplier;
 public final class ArenaDashboardGui implements SetupMenuHolder {
 
     private static final int SIZE = 54;
+    private static final int REFRESH_SLOT = 45;
     private static final int IMPORT_SLOT = 48;
     private static final int CREATE_SLOT = 49;
     private static final int CLOSE_SLOT = 53;
@@ -78,10 +80,17 @@ public final class ArenaDashboardGui implements SetupMenuHolder {
     public void handleClick(@NotNull InventoryClickEvent event, @NotNull Player player) {
         int slot = event.getRawSlot();
         if (slot == CLOSE_SLOT) {
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.0f);
             player.closeInventory();
             return;
         }
+        if (slot == REFRESH_SLOT) {
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.2f);
+            populate();
+            return;
+        }
         if (slot == IMPORT_SLOT) {
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.1f);
             WorldImportManager importManager = setupManager.worldImportManager();
             if (importManager == null) {
                 player.closeInventory();
@@ -92,6 +101,7 @@ public final class ArenaDashboardGui implements SetupMenuHolder {
             return;
         }
         if (slot == CREATE_SLOT) {
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.1f);
             player.closeInventory();
             ArenaSettingsDialog.openCreateDialog(
                     player,
@@ -107,6 +117,7 @@ public final class ArenaDashboardGui implements SetupMenuHolder {
             return;
         }
         arenaManager.find(arenaId).ifPresent(arena -> {
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.15f);
             player.closeInventory();
             if (event.isRightClick()) {
                 ArenaChecklistGui.open(player, arena, arenaManager, setupManager, scheduler, configSupplier);
@@ -117,12 +128,25 @@ public final class ArenaDashboardGui implements SetupMenuHolder {
     }
 
     private void populate() {
+        inventory.clear();
+        slotToArenaId.clear();
+
         ItemStack filler = createItem(Material.BLACK_STAINED_GLASS_PANE, "<gray> </gray>", List.of());
         for (int slot = 45; slot < SIZE; slot++) {
             inventory.setItem(slot, filler);
         }
 
         List<ArenaDefinition> arenas = arenaManager.all();
+        if (arenas.isEmpty()) {
+            inventory.setItem(22, createItem(
+                    Material.PAPER,
+                    "<yellow><bold>No Arenas Configured Yet</bold></yellow>",
+                    List.of(
+                            "<gray>Click <green>+ Create New Arena</green> below to create</gray>",
+                            "<gray>an arena, or <aqua>Import World</aqua> to import an existing map!</gray>"
+                    )
+            ));
+        }
         int maxDisplay = Math.min(arenas.size(), 45);
         for (int i = 0; i < maxDisplay; i++) {
             ArenaDefinition arena = arenas.get(i);
@@ -160,6 +184,11 @@ public final class ArenaDashboardGui implements SetupMenuHolder {
             slotToArenaId.put(i, arena.id());
         }
 
+        inventory.setItem(REFRESH_SLOT, createItem(
+                Material.SUNFLOWER,
+                "<aqua><bold>Refresh Dashboard</bold></aqua>",
+                List.of("<gray>Click to reload the arena list.</gray>")
+        ));
         inventory.setItem(IMPORT_SLOT, createItem(
                 Material.GRASS_BLOCK,
                 "<aqua><bold>Import World</bold></aqua>",
@@ -176,7 +205,7 @@ public final class ArenaDashboardGui implements SetupMenuHolder {
                         "<gray>configure a new arena and start setup.</gray>"
                 )
         ));
-        inventory.setItem(CLOSE_SLOT, createItem(Material.BARRIER, "<red>Close</red>", List.of()));
+        inventory.setItem(CLOSE_SLOT, createItem(Material.BARRIER, "<red><bold>Close</bold></red>", List.of()));
     }
 
     private static @NotNull ItemStack createItem(

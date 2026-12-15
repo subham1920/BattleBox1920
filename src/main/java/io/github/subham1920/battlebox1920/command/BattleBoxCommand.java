@@ -27,6 +27,7 @@ import io.github.subham1920.battlebox1920.kit.KitManager;
 import io.github.subham1920.battlebox1920.setup.SetupMessages;
 import io.github.subham1920.battlebox1920.setup.SetupSessionManager;
 import io.github.subham1920.battlebox1920.setup.gui.ArenaDashboardGui;
+import io.github.subham1920.battlebox1920.setup.gui.WorldImportGui;
 import io.github.subham1920.battlebox1920.storage.LeaderboardEntry;
 import io.github.subham1920.battlebox1920.storage.LeaderboardMetric;
 import io.github.subham1920.battlebox1920.storage.PlayerStats;
@@ -93,6 +94,29 @@ public final class BattleBoxCommand {
 
     public @NotNull LiteralCommandNode<CommandSourceStack> buildNode() {
         return Commands.literal("bb")
+                .requires(source -> source.getSender().hasPermission(PLAY_PERMISSION)
+                        || source.getSender().hasPermission(ADMIN_PERMISSION))
+                .executes(ctx -> showHelp(ctx.getSource().getSender(), null))
+                .then(Commands.literal("help")
+                        .executes(ctx -> showHelp(ctx.getSource().getSender(), null))
+                        .then(Commands.argument("category", StringArgumentType.word())
+                                .suggests((ctx, builder) -> {
+                                    String remaining = builder.getRemainingLowerCase();
+                                    CommandSender sender = ctx.getSource().getSender();
+                                    List<String> topics = sender.hasPermission(ADMIN_PERMISSION)
+                                            ? List.of("player", "admin", "setup", "all")
+                                            : List.of("player");
+                                    for (String topic : topics) {
+                                        if (topic.startsWith(remaining)) {
+                                            builder.suggest(topic);
+                                        }
+                                    }
+                                    return builder.buildFuture();
+                                })
+                                .executes(ctx -> showHelp(
+                                        ctx.getSource().getSender(),
+                                        StringArgumentType.getString(ctx, "category")
+                                ))))
                 .then(Commands.literal("join")
                         .requires(source -> source.getSender().hasPermission(PLAY_PERMISSION))
                         .executes(ctx -> {
@@ -279,16 +303,22 @@ public final class BattleBoxCommand {
                             }
                             BattleBoxMatch match = matchManager.matchForPlayer(player.getUniqueId()).orElse(null);
                             if (match == null) {
-                                SetupMessages.send(player, "<red>Join a waiting arena first with <white>/bb join</white>.</red>");
+                                MessageManager.global().send(player, "command.forcestart-join-first");
                                 return Command.SINGLE_SUCCESS;
                             }
                             if (!match.forceStart()) {
-                                SetupMessages.send(player, "<red>Match cannot be force-started from its current state.</red>");
+                                MessageManager.global().send(player, "command.forcestart-cannot");
                             } else {
-                                SetupMessages.send(player, "<green>Force-started Battle Box match!</green>");
+                                MessageManager.global().send(player, "command.forcestart-success");
                             }
                             return Command.SINGLE_SUCCESS;
-                        }))
+                        })
+                        .then(Commands.argument("arenaId", StringArgumentType.word())
+                                .suggests(this::suggestAllArenaIds)
+                                .executes(ctx -> forceStartArena(
+                                        ctx.getSource().getSender(),
+                                        StringArgumentType.getString(ctx, "arenaId")
+                                ))))
                 .then(Commands.literal("setup")
                         .requires(source -> source.getSender().hasPermission(ADMIN_PERMISSION))
                         .executes(ctx -> {
@@ -366,6 +396,7 @@ public final class BattleBoxCommand {
                                 .executes(ctx -> stopArenaMatch(ctx.getSource().getSender(), StringArgumentType.getString(ctx, "arenaId")))))
                 .then(Commands.literal("import")
                         .requires(source -> source.getSender().hasPermission(ADMIN_PERMISSION))
+                        .executes(ctx -> openOrDescribeWorldImport(ctx.getSource().getSender()))
                         .then(Commands.argument("worldFolder", StringArgumentType.string())
                                 .suggests(this::suggestImportableWorlds)
                                 .executes(ctx -> importWorldCommand(
@@ -621,6 +652,184 @@ public final class BattleBoxCommand {
                     Placeholder.unparsed("id", safeId)
             );
         }
+        if (isPlayer) {
+            SetupMessages.sendRaw(sender,
+                    "<dark_gray>────────────────────</dark_gray> "
+                            + "<click:run_command:'/bb play'><hover:show_text:'<green>Open Arena Selector GUI</green>'><aqua>[Open GUI Menu]</aqua></hover></click> "
+                            + "<click:run_command:'/bb list'><hover:show_text:'<yellow>Refresh list</yellow>'><yellow>[Refresh]</yellow></hover></click> "
+                            + "<click:run_command:'/bb help'><hover:show_text:'<gray>View all commands</gray>'><gray>[Help]</gray></hover></click>");
+        }
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private record HelpEntry(
+            @NotNull String syntax,
+            @NotNull String actionCommand,
+            boolean runDirectly,
+            @NotNull String description
+    ) {
+    }
+
+    private static final List<HelpEntry> PLAYER_HELP_ENTRIES = List.of(
+            new HelpEntry("/bb play [mode]", "/bb play", true, "Open the interactive Arena Selector GUI (4v4 or 4x4)"),
+            new HelpEntry("/bb join [arena|random] [mode]", "/bb join ", false, "Join a specific arena or the fullest waiting match"),
+            new HelpEntry("/bb leave", "/bb leave", true, "Leave your match and restore your inventory/location"),
+            new HelpEntry("/bb rejoin", "/bb rejoin", true, "Reconnect to an ongoing match after disconnecting"),
+            new HelpEntry("/bb list", "/bb list", true, "List arenas with live clickable statuses"),
+            new HelpEntry("/bb kit", "/bb kit", true, "Open or reopen the Kit Selector during kit selection"),
+            new HelpEntry("/bb stats [player]", "/bb stats", true, "Inspect lifetime Battle Box stats in a GUI"),
+            new HelpEntry("/bb top [metric]", "/bb top", true, "View top 10 rankings (points, kills, wins, round_wins, wool)"),
+            new HelpEntry("/bb help [player|admin]", "/bb help", true, "Show this command guide")
+    );
+
+    private static final List<HelpEntry> ADMIN_HELP_ENTRIES = List.of(
+            new HelpEntry("/bb setup [arena]", "/bb setup", true, "Open the Arena Dashboard GUI or edit a specific arena"),
+            new HelpEntry("/bb setup save | exit", "/bb setup save", true, "Save or discard your active setup session"),
+            new HelpEntry("/bb import [world] [arena]", "/bb import", true, "Open World Import GUI or import a folder/.zip world"),
+            new HelpEntry("/bb enable <arena> / disable <arena>", "/bb enable ", false, "Enable or safely disable an arena"),
+            new HelpEntry("/bb forcestart [arena]", "/bb forcestart", true, "Force-start your waiting lobby or a named arena"),
+            new HelpEntry("/bb stop <arena>", "/bb stop ", false, "Safely abort a running match and restore players"),
+            new HelpEntry("/bb giveitem <item> [amount]", "/bb giveitem ", false, "Give custom Battle Box Sparks or Orbs"),
+            new HelpEntry("/bb reload", "/bb reload", true, "Reload configs, messages, scoreboard, tab, arenas, and signs")
+    );
+
+    private int showHelp(@NotNull CommandSender sender, @org.jetbrains.annotations.Nullable String rawCategory) {
+        return dispatchHelp(sender, rawCategory, plugin.getPluginMeta().getVersion());
+    }
+
+    public static int dispatchHelp(
+            @NotNull CommandSender sender,
+            @org.jetbrains.annotations.Nullable String rawCategory,
+            @NotNull String pluginVersion
+    ) {
+        boolean isAdmin = !(sender instanceof Player) || sender.hasPermission(ADMIN_PERMISSION);
+        boolean isPlayer = sender instanceof Player;
+        String category = rawCategory == null ? "" : rawCategory.trim().toLowerCase(Locale.ROOT);
+
+        boolean wantAdmin;
+        boolean wantPlayer;
+        if (category.isEmpty()) {
+            wantPlayer = true;
+            wantAdmin = !isPlayer && isAdmin;
+        } else if ("admin".equals(category) || "setup".equals(category)) {
+            if (!isAdmin) {
+                MessageManager.global().send(sender, "command.no-permission");
+                return Command.SINGLE_SUCCESS;
+            }
+            wantPlayer = false;
+            wantAdmin = true;
+        } else if ("all".equals(category)) {
+            if (!isAdmin) {
+                MessageManager.global().send(sender, "command.no-permission");
+                return Command.SINGLE_SUCCESS;
+            }
+            wantPlayer = true;
+            wantAdmin = true;
+        } else if ("player".equals(category) || "play".equals(category)) {
+            wantPlayer = true;
+            wantAdmin = false;
+        } else {
+            SetupMessages.send(sender, "<red>Unknown help category <yellow><topic></yellow>. Use <white>player</white>"
+                    + (isAdmin ? ", <white>admin</white>, <white>setup</white>, or <white>all</white>" : "") + ".</red>",
+                    Placeholder.unparsed("topic", rawCategory));
+            return Command.SINGLE_SUCCESS;
+        }
+
+        MessageManager.global().send(sender, "command.help-header",
+                Placeholder.unparsed("version", pluginVersion));
+
+        if (wantPlayer) {
+            SetupMessages.sendRaw(sender, "<yellow><bold>Player Commands</bold></yellow>");
+            for (HelpEntry entry : PLAYER_HELP_ENTRIES) {
+                sendHelpLine(sender, entry, isPlayer, "<aqua>");
+            }
+        }
+        if (wantAdmin) {
+            SetupMessages.sendRaw(sender, "<gold><bold>Admin & Setup Commands</bold></gold>");
+            for (HelpEntry entry : ADMIN_HELP_ENTRIES) {
+                sendHelpLine(sender, entry, isPlayer, "<gold>");
+            }
+        }
+
+        if (isPlayer) {
+            StringBuilder footer = new StringBuilder("<dark_gray>»</dark_gray> ");
+            footer.append("<click:run_command:'/bb play'><hover:show_text:'<green>Open Play GUI</green>'><green>[Open Play Menu]</green></hover></click>");
+            if (isAdmin) {
+                if (!wantAdmin) {
+                    footer.append(" <click:run_command:'/bb help admin'><hover:show_text:'<gold>View Admin & Setup Commands</gold>'><gold>[Admin Commands]</gold></hover></click>");
+                }
+                if (!wantPlayer) {
+                    footer.append(" <click:run_command:'/bb help player'><hover:show_text:'<aqua>View Player Commands</aqua>'><aqua>[Player Commands]</aqua></hover></click>");
+                }
+                footer.append(" <click:run_command:'/bb setup'><hover:show_text:'<yellow>Open Arena Dashboard GUI</yellow>'><yellow>[Arena Setup GUI]</yellow></hover></click>");
+            }
+            SetupMessages.sendRaw(sender, footer.toString());
+        }
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private static void sendHelpLine(
+            @NotNull CommandSender sender,
+            @NotNull HelpEntry entry,
+            boolean isPlayer,
+            @NotNull String cmdColorTag
+    ) {
+        String cmdLabel = cmdColorTag + "<syntax></" + cmdColorTag.substring(1);
+        String line;
+        if (isPlayer) {
+            String action = entry.runDirectly()
+                    ? "<click:run_command:'" + entry.actionCommand() + "'>"
+                    : "<click:suggest_command:'" + entry.actionCommand() + "'>";
+            String hoverText = entry.runDirectly()
+                    ? "<green>Click to run " + entry.actionCommand() + "</green>"
+                    : "<yellow>Click to type " + entry.actionCommand() + "</yellow>";
+            line = "  <dark_gray>•</dark_gray> " + action + "<hover:show_text:'" + hoverText + "'>"
+                    + cmdLabel + "</hover></click> <dark_gray>-</dark_gray> <gray><desc></gray>";
+        } else {
+            line = "  - " + cmdLabel + " <dark_gray>-</dark_gray> <gray><desc></gray>";
+        }
+        SetupMessages.sendRaw(
+                sender,
+                line,
+                Placeholder.unparsed("syntax", entry.syntax()),
+                Placeholder.unparsed("desc", entry.description())
+        );
+    }
+
+    private int forceStartArena(@NotNull CommandSender sender, @NotNull String arenaId) {
+        MessageManager msgs = MessageManager.global();
+        if (arenaManager.find(arenaId).isEmpty()) {
+            msgs.send(sender, "command.arena-not-found", Placeholder.unparsed("id", arenaId));
+            return Command.SINGLE_SUCCESS;
+        }
+        BattleBoxMatch match = matchManager.matchForArena(arenaId).orElse(null);
+        if (match == null) {
+            msgs.send(sender, "command.forcestart-arena-empty", Placeholder.unparsed("id", arenaId));
+            return Command.SINGLE_SUCCESS;
+        }
+        if (!match.forceStart()) {
+            msgs.send(sender, "command.forcestart-cannot");
+        } else {
+            msgs.send(sender, "command.forcestart-success");
+        }
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int openOrDescribeWorldImport(@NotNull CommandSender sender) {
+        if (sender instanceof Player player) {
+            WorldImportGui.open(
+                    player,
+                    worldImportManager,
+                    arenaManager,
+                    setupManager,
+                    plugin.getFoliaScheduler(),
+                    plugin::getBattleBoxConfig
+            );
+            return Command.SINGLE_SUCCESS;
+        }
+        List<WorldImportManager.ImportableWorld> worlds = worldImportManager.discoverImportableWorlds();
+        SetupMessages.send(sender, "<gold>Usage:</gold> <white>/bb import <worldFolder> [arenaId]</white> <gray>("
+                + worlds.size() + " importable world(s) discovered)</gray>");
         return Command.SINGLE_SUCCESS;
     }
 

@@ -3,6 +3,7 @@ package io.github.subham1920.battlebox1920.ui;
 import io.github.subham1920.battlebox1920.arena.TeamColor;
 import io.github.subham1920.battlebox1920.config.GameModeType;
 import io.github.subham1920.battlebox1920.config.MessageManager;
+import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.game.BattleBoxMatch;
 import io.github.subham1920.battlebox1920.game.MatchPlayerState;
 import io.github.subham1920.battlebox1920.game.MatchState;
@@ -38,15 +39,22 @@ public final class TeamSelectorGui implements InventoryHolder {
 
     private static final int SIZE = 27;
     private static final int RANDOM_SLOT = 22;
+    private static final int CLOSE_SLOT = 26;
 
     private final Inventory inventory;
     private final Player viewer;
     private final BattleBoxMatch match;
+    private final @Nullable FoliaScheduler scheduler;
     private final Map<Integer, TeamColor> slotToTeam = new HashMap<>();
 
-    private TeamSelectorGui(@NotNull Player viewer, @NotNull BattleBoxMatch match) {
+    private TeamSelectorGui(
+            @NotNull Player viewer,
+            @NotNull BattleBoxMatch match,
+            @Nullable FoliaScheduler scheduler
+    ) {
         this.viewer = Objects.requireNonNull(viewer, "viewer");
         this.match = Objects.requireNonNull(match, "match");
+        this.scheduler = scheduler;
         this.inventory = Bukkit.createInventory(
                 this,
                 SIZE,
@@ -56,7 +64,15 @@ public final class TeamSelectorGui implements InventoryHolder {
     }
 
     public static void open(@NotNull Player player, @NotNull BattleBoxMatch match) {
-        TeamSelectorGui gui = new TeamSelectorGui(player, match);
+        open(player, match, null);
+    }
+
+    public static void open(
+            @NotNull Player player,
+            @NotNull BattleBoxMatch match,
+            @Nullable FoliaScheduler scheduler
+    ) {
+        TeamSelectorGui gui = new TeamSelectorGui(player, match, scheduler);
         player.openInventory(gui.inventory);
     }
 
@@ -75,12 +91,17 @@ public final class TeamSelectorGui implements InventoryHolder {
             return;
         }
         int slot = event.getRawSlot();
+        if (slot == CLOSE_SLOT) {
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.0f);
+            player.closeInventory();
+            return;
+        }
         if (slot == RANDOM_SLOT) {
             boolean cleared = match.clearLobbyTeam(player);
             if (cleared) {
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.9f, 1.0f);
                 MessageManager.global().send(player, "team.cleared");
-                refreshAllViewersForMatch(match);
+                refreshAllViewersForMatch(match, scheduler);
             }
             return;
         }
@@ -101,7 +122,7 @@ public final class TeamSelectorGui implements InventoryHolder {
                         Placeholder.parsed("team_color", "<" + mmColor + ">"),
                         Placeholder.unparsed("team", chosen.displayName())
                 );
-                refreshAllViewersForMatch(match);
+                refreshAllViewersForMatch(match, scheduler);
             }
             case ALREADY_ON_TEAM -> {
                 // Silent no-op to avoid chat spam
@@ -158,6 +179,7 @@ public final class TeamSelectorGui implements InventoryHolder {
         meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_ENCHANTS);
         randomItem.setItemMeta(meta);
         inventory.setItem(RANDOM_SLOT, randomItem);
+        inventory.setItem(CLOSE_SLOT, simpleItem(Material.BARRIER, "<red><bold>Close</bold></red>", List.of()));
     }
 
     private @NotNull ItemStack buildTeamIcon(
@@ -208,11 +230,25 @@ public final class TeamSelectorGui implements InventoryHolder {
         return item;
     }
 
-    private static void refreshAllViewersForMatch(@NotNull BattleBoxMatch match) {
+    private static void refreshAllViewersForMatch(
+            @NotNull BattleBoxMatch match,
+            @Nullable FoliaScheduler scheduler
+    ) {
         for (Player online : Bukkit.getOnlinePlayers()) {
             if (online.getOpenInventory().getTopInventory().getHolder() instanceof TeamSelectorGui openGui
                     && openGui.match() == match) {
-                openGui.refresh();
+                FoliaScheduler targetScheduler = scheduler != null ? scheduler : openGui.scheduler;
+                if (targetScheduler != null) {
+                    if (targetScheduler.isPluginEnabled()) {
+                        targetScheduler.runForEntity(online, () -> {
+                            if (online.isOnline() && online.getOpenInventory().getTopInventory().getHolder() == openGui) {
+                                openGui.refresh();
+                            }
+                        }, null);
+                    }
+                } else if (online.getUniqueId().equals(openGui.viewer.getUniqueId())) {
+                    openGui.refresh();
+                }
             }
         }
     }

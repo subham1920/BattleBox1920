@@ -13,6 +13,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.Inventory;
@@ -36,6 +37,8 @@ import java.util.function.Supplier;
 public final class ArenaSelectorGui implements InventoryHolder {
 
     private static final int SIZE = 54;
+    private static final int REFRESH_SLOT = 45;
+    private static final int FILTER_SLOT = 47;
     private static final int QUICK_JOIN_SLOT = 49;
     private static final int CLOSE_SLOT = 53;
 
@@ -43,7 +46,7 @@ public final class ArenaSelectorGui implements InventoryHolder {
     private final ArenaManager arenaManager;
     private final MatchManager matchManager;
     private final Supplier<BattleBoxConfig> configSupplier;
-    private final @Nullable GameModeType modeFilter;
+    private @Nullable GameModeType modeFilter;
     private final Map<Integer, String> slotToArenaId = new HashMap<>();
 
     private ArenaSelectorGui(
@@ -93,22 +96,46 @@ public final class ArenaSelectorGui implements InventoryHolder {
     public void handleClick(@NotNull InventoryClickEvent event, @NotNull Player player) {
         int slot = event.getRawSlot();
         if (slot == CLOSE_SLOT) {
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.0f);
             player.closeInventory();
             return;
         }
+        if (slot == REFRESH_SLOT) {
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.2f);
+            populate();
+            return;
+        }
+        if (slot == FILTER_SLOT) {
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.15f);
+            modeFilter = nextModeFilter(modeFilter);
+            populate();
+            return;
+        }
         if (slot == QUICK_JOIN_SLOT) {
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.1f);
             player.closeInventory();
             matchManager.joinBestArena(player, modeFilter);
             return;
         }
         String arenaId = slotToArenaId.get(slot);
         if (arenaId != null) {
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.1f);
             player.closeInventory();
             matchManager.joinArena(player, arenaId);
         }
     }
 
+    private static @Nullable GameModeType nextModeFilter(@Nullable GameModeType current) {
+        if (current == null) {
+            return GameModeType.STANDALONE_4V4;
+        }
+        return current == GameModeType.STANDALONE_4V4 ? GameModeType.ROUND_ROBIN_4X4 : null;
+    }
+
     private void populate() {
+        inventory.clear();
+        slotToArenaId.clear();
+
         ItemStack filler = simpleItem(Material.BLACK_STAINED_GLASS_PANE, "<gray> </gray>", List.of());
         for (int slot = 45; slot < SIZE; slot++) {
             inventory.setItem(slot, filler);
@@ -117,6 +144,19 @@ public final class ArenaSelectorGui implements InventoryHolder {
         List<ArenaDefinition> ready = arenaManager.readyArenas().stream()
                 .filter(arena -> modeFilter == null || arena.gameMode() == modeFilter)
                 .toList();
+        if (ready.isEmpty()) {
+            inventory.setItem(22, simpleItem(
+                    Material.BARRIER,
+                    "<yellow><bold>No Joinable Arenas Found</bold></yellow>",
+                    modeFilter == null
+                            ? List.of(
+                                    "<gray>No enabled Battle Box arenas are ready.</gray>",
+                                    "<gray>Use <white>/bb setup</white> if you are an admin.</gray>")
+                            : List.of(
+                                    "<gray>No arenas match the current mode filter.</gray>",
+                                    "<yellow>Click the Mode Filter below to switch.</yellow>")
+            ));
+        }
         int teamCap = Math.max(1, configSupplier.get().rules().teamSize());
         int limit = Math.min(ready.size(), 45);
 
@@ -151,6 +191,7 @@ public final class ArenaSelectorGui implements InventoryHolder {
             lore.add(SetupMessages.guiText("<gray>Status:</gray> " + stateLabel));
             lore.add(SetupMessages.guiText("<gray>Players:</gray> <white>" + currentPlayers + "/" + maxPlayers + "</white>"));
             lore.add(SetupMessages.guiText("<gray>Mode:</gray> <aqua>" + modeLabel + "</aqua>"));
+            lore.add(SetupMessages.guiText("<gray>Rounds:</gray> <white>" + Math.max(1, configSupplier.get().rules().rounds()) + "</white>"));
             lore.add(Component.empty());
             lore.add(SetupMessages.guiText(
                     (state == MatchState.WAITING || state == MatchState.STARTING) && currentPlayers < maxPlayers
@@ -169,12 +210,25 @@ public final class ArenaSelectorGui implements InventoryHolder {
             slotToArenaId.put(i, arena.id());
         }
 
+        String filterLabel = modeFilter == null
+                ? "All Modes"
+                : (modeFilter == GameModeType.STANDALONE_4V4 ? "4v4 Standalone" : "4x4 Round-Robin");
+        inventory.setItem(REFRESH_SLOT, simpleItem(
+                Material.SUNFLOWER,
+                "<aqua><bold>Refresh Arenas</bold></aqua>",
+                List.of("<gray>Click to update live player</gray>", "<gray>counts and match statuses.</gray>")
+        ));
+        inventory.setItem(FILTER_SLOT, simpleItem(
+                Material.HOPPER,
+                "<yellow><bold>Filter:</bold></yellow> <aqua>" + filterLabel + "</aqua>",
+                List.of("<gray>Click to cycle between All,</gray>", "<gray>4v4, and 4x4 arenas.</gray>")
+        ));
         inventory.setItem(QUICK_JOIN_SLOT, simpleItem(
                 Material.NETHER_STAR,
                 "<green><bold>⚡ Quick Join</bold></green>",
                 List.of("<gray>Automatically joins the fullest</gray>", "<gray>waiting or starting arena.</gray>")
         ));
-        inventory.setItem(CLOSE_SLOT, simpleItem(Material.BARRIER, "<red>Close</red>", List.of()));
+        inventory.setItem(CLOSE_SLOT, simpleItem(Material.BARRIER, "<red><bold>Close</bold></red>", List.of()));
     }
 
     private static @NotNull ItemStack simpleItem(

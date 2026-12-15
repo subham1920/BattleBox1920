@@ -421,6 +421,11 @@ final class MatchTestHarness {
         }
 
         @Override
+        public void cleanupOnDisconnect(@NotNull UUID playerId, @NotNull ServerMode serverMode) {
+            spectators.remove(playerId);
+        }
+
+        @Override
         public void detachHud(@NotNull UUID playerId, @NotNull ServerMode serverMode) {
         }
 

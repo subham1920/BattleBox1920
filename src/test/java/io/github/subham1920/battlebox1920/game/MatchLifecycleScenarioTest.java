@@ -1,15 +1,28 @@
 package io.github.subham1920.battlebox1920.game;
 
+import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
 import io.github.subham1920.battlebox1920.arena.BlockPos;
 import io.github.subham1920.battlebox1920.arena.TeamColor;
+import io.github.subham1920.battlebox1920.arena.reset.ArenaResetStrategy;
+import io.github.subham1920.battlebox1920.config.CenterMaterialType;
 import io.github.subham1920.battlebox1920.config.GameModeType;
 import io.github.subham1920.battlebox1920.config.ServerMode;
+import io.github.subham1920.battlebox1920.item.CustomItemFactory;
+import io.github.subham1920.battlebox1920.item.CustomItemRegistry;
+import io.github.subham1920.battlebox1920.kit.KitLoadoutApplier;
 import io.github.subham1920.battlebox1920.storage.RoundOutcome;
+import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
+import org.bukkit.block.data.BlockData;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -216,5 +229,80 @@ class MatchLifecycleScenarioTest {
         assertEquals(MatchState.WAITING, h2.match.state());
         assertEquals(2, h2.platform.syncShutdownRestored.size());
         assertTrue(h2.platform.cancelledTimedOrbCount > 0);
+    }
+
+    @Test
+    void failedResetOrBaselineCaptureRecoversMatchBackToWaitingInsteadOfSticking() {
+        AtomicBoolean failBaseline = new AtomicBoolean(true);
+        AtomicBoolean failReset = new AtomicBoolean(false);
+        MatchTestHarness h = new MatchTestHarness(
+                tempDir.resolve("failedReset"), GameModeType.STANDALONE_4V4, ServerMode.MULTI_ARENA, 1, 2, false, false
+        );
+        BattleBoxMatch match = new BattleBoxMatch(
+                h.match.arena(),
+                () -> h.config,
+                new ArenaResetStrategy() {
+                    @Override public String id() { return "FAILABLE"; }
+                    @Override public CompletableFuture<Void> captureBaseline(ArenaDefinition arena) {
+                        return failBaseline.get()
+                                ? CompletableFuture.failedFuture(new RuntimeException("Simulated baseline failure"))
+                                : CompletableFuture.completedFuture(null);
+                    }
+                    @Override public void recordBlockChange(Location location, BlockData originalData) { }
+                    @Override public CompletableFuture<Void> resetArena(ArenaDefinition arena) {
+                        return failReset.get()
+                                ? CompletableFuture.failedFuture(new RuntimeException("Simulated reset failure"))
+                                : CompletableFuture.completedFuture(null);
+                    }
+                    @Override public CompletableFuture<Void> fillCenterNeutral(ArenaDefinition arena, CenterMaterialType mat) {
+                        return CompletableFuture.completedFuture(null);
+                    }
+                },
+                h.kitManager,
+                new KitLoadoutApplier(
+                        new NamespacedKey("battlebox1920", "locked_armor"),
+                        new CustomItemRegistry(),
+                        new CustomItemFactory(new CustomItemRegistry())
+                ),
+                h.statsRepository,
+                h.rejoinRegistry,
+                h.pendingSnapshots,
+                h.platform,
+                Logger.getLogger("FailedResetRecoveryTest"),
+                h.removedCallbacks::add,
+                ignored -> { }
+        );
+
+        UUID p1 = UUID.randomUUID(), p2 = UUID.randomUUID();
+        h.platform.onlinePlayers.addAll(List.of(p1, p2));
+        match.joinPlayer(p1, "P1");
+        match.joinPlayer(p2, "P2");
+        match.forceStart();
+
+        assertEquals(MatchState.WAITING, match.state());
+        assertTrue(match.canJoin());
+        assertEquals(2, h.platform.restoredPlayers.size());
+
+        // Case B: failed inter-round reset recovers cleanly to WAITING
+        failBaseline.set(false);
+        failReset.set(true);
+        h.platform.restoredPlayers.clear();
+        match.joinPlayer(p1, "P1");
+        match.joinPlayer(p2, "P2");
+        match.selectLobbyTeam(p1, TeamColor.RED);
+        match.selectLobbyTeam(p2, TeamColor.BLUE);
+        match.forceStart();
+        for (int i = 0; i < 16; i++) match.tickSecond(); // -> ACTIVE
+        MatchPlayerState p1State = match.playerState(p1).orElseThrow();
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) {
+                match.onCenterBlockPlaced(new BlockPos(x, 64, z), p1State);
+            }
+        }
+        for (int i = 0; i < 6; i++) match.tickSecond(); // trigger inter-round reset failure
+
+        assertEquals(MatchState.WAITING, match.state());
+        assertTrue(match.canJoin());
+        assertEquals(2, h.platform.restoredPlayers.size());
     }
 }

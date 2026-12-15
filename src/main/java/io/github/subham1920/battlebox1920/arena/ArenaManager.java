@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.logging.Logger;
 
 /**
@@ -20,10 +21,19 @@ public final class ArenaManager {
     private final ArenaRepository repository;
     private final @Nullable Logger logger;
     private final ConcurrentHashMap<String, ArenaDefinition> arenas = new ConcurrentHashMap<>();
+    private volatile @Nullable Consumer<@Nullable String> arenaChangeListener;
 
     public ArenaManager(@NotNull ArenaRepository repository, @org.jetbrains.annotations.Nullable Logger logger) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.logger = logger;
+    }
+
+    /**
+     * Registers a callback notified with the affected arena ID on save/delete,
+     * or {@code null} when {@link #reloadAll()} reloads all definitions.
+     */
+    public void setArenaChangeListener(@Nullable Consumer<@Nullable String> arenaChangeListener) {
+        this.arenaChangeListener = arenaChangeListener;
     }
 
     public void reloadAll() {
@@ -34,6 +44,7 @@ public final class ArenaManager {
         if (logger != null) {
             logger.info("Loaded " + arenas.size() + " arena definition(s).");
         }
+        notifyArenaChanged(null);
     }
 
     public @NotNull Optional<ArenaDefinition> find(@NotNull String id) {
@@ -79,12 +90,22 @@ public final class ArenaManager {
                 arena.teams()
         );
         arenas.put(stored.id(), stored);
+        notifyArenaChanged(stored.id());
         return stored;
     }
 
     public boolean delete(@NotNull String id) throws IOException {
         String safeId = ArenaRepository.sanitizeId(id);
         arenas.remove(safeId);
-        return repository.delete(safeId);
+        boolean deleted = repository.delete(safeId);
+        notifyArenaChanged(safeId);
+        return deleted;
+    }
+
+    private void notifyArenaChanged(@Nullable String arenaId) {
+        Consumer<@Nullable String> listener = arenaChangeListener;
+        if (listener != null) {
+            listener.accept(arenaId);
+        }
     }
 }

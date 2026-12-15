@@ -214,6 +214,7 @@ public final class SqlStatsRepository implements StatsRepository {
             if (rechecked != null) {
                 return rechecked;
             }
+            long readGen = leaderboardCache.currentGeneration();
             try (Connection conn = dataSource.getConnection();
                  PreparedStatement stmt = conn.prepareStatement(dialect.topPlayersSql(metric))) {
                 stmt.setInt(1, safeLimit);
@@ -229,7 +230,7 @@ public final class SqlStatsRepository implements StatsRepository {
                         ));
                     }
                     List<LeaderboardEntry> immutable = List.copyOf(entries);
-                    leaderboardCache.putTopPlayers(metric, safeLimit, immutable);
+                    leaderboardCache.putTopPlayers(metric, safeLimit, immutable, readGen);
                     return immutable;
                 }
             } catch (SQLException ex) {
@@ -256,13 +257,14 @@ public final class SqlStatsRepository implements StatsRepository {
             if (rechecked != null) {
                 return rechecked;
             }
+            long readGen = leaderboardCache.currentGeneration();
             try (Connection conn = dataSource.getConnection()) {
                 int playerValue;
                 try (PreparedStatement valueStmt = conn.prepareStatement(dialect.selectMetricValueSql(metric))) {
                     valueStmt.setString(1, uuid.toString());
                     try (ResultSet rs = valueStmt.executeQuery()) {
                         if (!rs.next()) {
-                            leaderboardCache.putPlayerRank(uuid, metric, -1);
+                            leaderboardCache.putPlayerRank(uuid, metric, -1, readGen);
                             return -1;
                         }
                         playerValue = rs.getInt("metric_value");
@@ -274,7 +276,7 @@ public final class SqlStatsRepository implements StatsRepository {
                     rankStmt.setString(3, uuid.toString());
                     try (ResultSet rs = rankStmt.executeQuery()) {
                         int rank = rs.next() ? rs.getInt("player_rank") : -1;
-                        leaderboardCache.putPlayerRank(uuid, metric, rank);
+                        leaderboardCache.putPlayerRank(uuid, metric, rank, readGen);
                         return rank;
                     }
                 }

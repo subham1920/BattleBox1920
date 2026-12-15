@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 
 /**
@@ -31,6 +32,8 @@ public final class LeaderboardCache {
 
     private final long ttlNanos;
     private final LongSupplier nanoClock;
+    private final Object writeLock = new Object();
+    private final AtomicLong generation = new AtomicLong(0L);
     private final ConcurrentHashMap<TopKey, CacheEntry<List<LeaderboardEntry>>> topCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<RankKey, CacheEntry<Integer>> rankCache = new ConcurrentHashMap<>();
 
@@ -65,18 +68,40 @@ public final class LeaderboardCache {
         return entry.value();
     }
 
+    public long currentGeneration() {
+        synchronized (writeLock) {
+            return generation.get();
+        }
+    }
+
     public void putTopPlayers(
             @NotNull LeaderboardMetric metric,
             int limit,
             @NotNull List<LeaderboardEntry> entries
+    ) {
+        synchronized (writeLock) {
+            putTopPlayers(metric, limit, entries, generation.get());
+        }
+    }
+
+    public void putTopPlayers(
+            @NotNull LeaderboardMetric metric,
+            int limit,
+            @NotNull List<LeaderboardEntry> entries,
+            long expectedGeneration
     ) {
         if (ttlNanos <= 0L) {
             return;
         }
         Objects.requireNonNull(metric, "metric");
         Objects.requireNonNull(entries, "entries");
-        long expiresAt = nanoClock.getAsLong() + ttlNanos;
-        topCache.put(new TopKey(metric, limit), new CacheEntry<>(List.copyOf(entries), expiresAt));
+        synchronized (writeLock) {
+            if (expectedGeneration != generation.get()) {
+                return;
+            }
+            long expiresAt = nanoClock.getAsLong() + ttlNanos;
+            topCache.put(new TopKey(metric, limit), new CacheEntry<>(List.copyOf(entries), expiresAt));
+        }
     }
 
     public @Nullable Integer getPlayerRank(@NotNull UUID uuid, @NotNull LeaderboardMetric metric) {
@@ -99,20 +124,39 @@ public final class LeaderboardCache {
     }
 
     public void putPlayerRank(@NotNull UUID uuid, @NotNull LeaderboardMetric metric, int rank) {
+        synchronized (writeLock) {
+            putPlayerRank(uuid, metric, rank, generation.get());
+        }
+    }
+
+    public void putPlayerRank(
+            @NotNull UUID uuid,
+            @NotNull LeaderboardMetric metric,
+            int rank,
+            long expectedGeneration
+    ) {
         if (ttlNanos <= 0L) {
             return;
         }
         Objects.requireNonNull(uuid, "uuid");
         Objects.requireNonNull(metric, "metric");
-        long expiresAt = nanoClock.getAsLong() + ttlNanos;
-        rankCache.put(new RankKey(uuid, metric), new CacheEntry<>(rank, expiresAt));
+        synchronized (writeLock) {
+            if (expectedGeneration != generation.get()) {
+                return;
+            }
+            long expiresAt = nanoClock.getAsLong() + ttlNanos;
+            rankCache.put(new RankKey(uuid, metric), new CacheEntry<>(rank, expiresAt));
+        }
     }
 
     /**
      * Clears all cached leaderboard and rank entries after a stat mutation.
      */
     public void invalidateAll() {
-        topCache.clear();
-        rankCache.clear();
+        synchronized (writeLock) {
+            generation.incrementAndGet();
+            topCache.clear();
+            rankCache.clear();
+        }
     }
 }

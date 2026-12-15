@@ -33,9 +33,11 @@ command:
   list-header: "<gold><bold>Battle Box Arenas (<count>)</bold></gold>"
   setup-not-active: "<red>You are not in an active setup session.</red>"
   setup-not-in-match: "<red>You are not in an active match.</red>"
-  forcestart-join-first: "<red>Join a waiting arena first with <white>/bb join</white>.</red>"
+  forcestart-join-first: "<red>Join a waiting arena first with <white>/bb join</white> or specify <white>/bb forcestart <arenaId></white>.</red>"
+  forcestart-arena-empty: "<yellow>No waiting lobby is active for arena <white><id></white> yet.</yellow>"
   forcestart-cannot: "<red>Match cannot be force-started from its current state.</red>"
   forcestart-success: "<green>Force-started Battle Box match!</green>"
+  help-header: "<gold><bold>BattleBox1920 Commands</bold></gold> <dark_gray>(v<version>)</dark_gray>"
 
 match:
   exit-setup-first: "<red>Exit setup mode first with <white>/bb setup exit</white>.</red>"
@@ -97,6 +99,7 @@ match:
   kit-only-before-round: "<red>Kit selection is only available before a round begins.</red>"
   arena-disabled-abort: "<yellow>Arena <white><id></white> was disabled by an administrator.</yellow>"
   admin-stop-abort: "<yellow>Match stopped by an administrator.</yellow>"
+  reset-failed-abort: "<red>Match aborted because the arena failed to reset cleanly. Your state has been restored.</red>"
 
 kit:
   switched: "<green>Kit switched to </green><kit><green>.</green>"

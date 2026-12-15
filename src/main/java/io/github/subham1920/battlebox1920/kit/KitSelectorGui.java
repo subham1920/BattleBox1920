@@ -4,6 +4,7 @@ import io.github.subham1920.battlebox1920.api.event.BattleBoxKitSelectEvent;
 import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
 import io.github.subham1920.battlebox1920.arena.TeamColor;
 import io.github.subham1920.battlebox1920.config.MessageManager;
+import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.item.CustomItemFactory;
 import io.github.subham1920.battlebox1920.item.CustomItemRegistry;
 import io.github.subham1920.battlebox1920.setup.SetupMessages;
@@ -52,6 +53,7 @@ public final class KitSelectorGui implements InventoryHolder {
     private final KitManager kitManager;
     private final KitSelectionTracker tracker;
     private final KitLoadoutApplier loadoutApplier;
+    private final @Nullable FoliaScheduler scheduler;
     private final int rows;
     private final Map<Integer, String> slotToKitId = new HashMap<>();
 
@@ -61,7 +63,8 @@ public final class KitSelectorGui implements InventoryHolder {
             @NotNull TeamColor team,
             @NotNull KitManager kitManager,
             @NotNull KitSelectionTracker tracker,
-            @NotNull KitLoadoutApplier loadoutApplier
+            @NotNull KitLoadoutApplier loadoutApplier,
+            @Nullable FoliaScheduler scheduler
     ) {
         this.viewer = Objects.requireNonNull(viewer, "viewer");
         this.arena = arena;
@@ -69,6 +72,7 @@ public final class KitSelectorGui implements InventoryHolder {
         this.kitManager = Objects.requireNonNull(kitManager, "kitManager");
         this.tracker = Objects.requireNonNull(tracker, "tracker");
         this.loadoutApplier = Objects.requireNonNull(loadoutApplier, "loadoutApplier");
+        this.scheduler = scheduler;
         this.rows = Math.min(6, Math.max(4, kitManager.allKits().size()));
         this.inventory = Bukkit.createInventory(
                 this,
@@ -114,7 +118,19 @@ public final class KitSelectorGui implements InventoryHolder {
             @NotNull KitSelectionTracker tracker,
             @NotNull KitLoadoutApplier loadoutApplier
     ) {
-        KitSelectorGui gui = new KitSelectorGui(player, arena, team, kitManager, tracker, loadoutApplier);
+        open(player, arena, team, kitManager, tracker, loadoutApplier, null);
+    }
+
+    public static void open(
+            @NotNull Player player,
+            @Nullable ArenaDefinition arena,
+            @NotNull TeamColor team,
+            @NotNull KitManager kitManager,
+            @NotNull KitSelectionTracker tracker,
+            @NotNull KitLoadoutApplier loadoutApplier,
+            @Nullable FoliaScheduler scheduler
+    ) {
+        KitSelectorGui gui = new KitSelectorGui(player, arena, team, kitManager, tracker, loadoutApplier, scheduler);
         player.openInventory(gui.inventory);
     }
 
@@ -133,6 +149,10 @@ public final class KitSelectorGui implements InventoryHolder {
 
     public @NotNull TeamColor team() {
         return team;
+    }
+
+    public @NotNull KitSelectionTracker tracker() {
+        return tracker;
     }
 
     public void handleClick(@NotNull InventoryClickEvent event, @NotNull Player player) {
@@ -166,7 +186,7 @@ public final class KitSelectorGui implements InventoryHolder {
                                         Placeholder.parsed("kit", kit.displayName())
                                 ))
                 );
-                refreshAllViewersForTeam(team);
+                refreshAllViewersForTeam(team, tracker, scheduler);
             }
             case ALREADY_SELECTED -> {
                 // Silent no-op
@@ -312,10 +332,30 @@ public final class KitSelectorGui implements InventoryHolder {
     }
 
     public static void refreshAllViewersForTeam(@NotNull TeamColor team) {
+        refreshAllViewersForTeam(team, null, null);
+    }
+
+    public static void refreshAllViewersForTeam(
+            @NotNull TeamColor team,
+            @Nullable KitSelectionTracker tracker,
+            @Nullable FoliaScheduler scheduler
+    ) {
         for (Player online : Bukkit.getOnlinePlayers()) {
             if (online.getOpenInventory().getTopInventory().getHolder() instanceof KitSelectorGui openGui
-                    && openGui.team() == team) {
-                openGui.refresh();
+                    && openGui.team() == team
+                    && (tracker == null || openGui.tracker() == tracker)) {
+                FoliaScheduler targetScheduler = scheduler != null ? scheduler : openGui.scheduler;
+                if (targetScheduler != null) {
+                    if (targetScheduler.isPluginEnabled()) {
+                        targetScheduler.runForEntity(online, () -> {
+                            if (online.isOnline() && online.getOpenInventory().getTopInventory().getHolder() == openGui) {
+                                openGui.refresh();
+                            }
+                        }, null);
+                    }
+                } else if (online.getUniqueId().equals(openGui.viewer.getUniqueId())) {
+                    openGui.refresh();
+                }
             }
         }
     }

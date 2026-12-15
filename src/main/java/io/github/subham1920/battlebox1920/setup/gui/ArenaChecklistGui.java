@@ -244,8 +244,7 @@ public final class ArenaChecklistGui implements SetupMenuHolder {
             addTeleportItem(
                     teamSlot++,
                     color.woolMaterial(),
-                    "<" + color.textColor().toString().toLowerCase() + ">Teleport: " + color.displayName() + " Spawn</"
-                            + color.textColor().toString().toLowerCase() + ">",
+                    "<color:" + color.textColor().asHexString() + ">Teleport: " + color.displayName() + " Spawn</color>",
                     spawn
             );
         }

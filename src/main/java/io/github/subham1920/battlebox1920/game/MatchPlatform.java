@@ -77,6 +77,10 @@ public interface MatchPlatform {
 
     void refreshKitSelectorForTeam(@NotNull TeamColor team);
 
+    default void refreshKitSelectorForTeam(@NotNull TeamColor team, @NotNull KitSelectionTracker kitTracker) {
+        refreshKitSelectorForTeam(team);
+    }
+
     void prepareActiveCombatant(
             @NotNull UUID playerId,
             @NotNull ArenaDefinition arena,
@@ -112,6 +116,10 @@ public interface MatchPlatform {
             @NotNull Collection<UUID> participants,
             boolean synchronousShutdown
     );
+
+    default void cleanupOnDisconnect(@NotNull UUID playerId, @NotNull ServerMode serverMode) {
+        detachHud(playerId, serverMode);
+    }
 
     void resetDedicatedPlayerToLobby(
             @NotNull UUID playerId,

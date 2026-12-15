@@ -70,6 +70,12 @@ public final class RejoinRegistry {
         return Optional.of(session);
     }
 
+    public boolean consumeIfMatches(@NotNull UUID playerId, @NotNull RejoinSession expected) {
+        Objects.requireNonNull(playerId, "playerId");
+        Objects.requireNonNull(expected, "expected");
+        return sessions.remove(playerId, expected);
+    }
+
     public void clearPlayer(@NotNull UUID playerId) {
         sessions.remove(Objects.requireNonNull(playerId, "playerId"));
     }

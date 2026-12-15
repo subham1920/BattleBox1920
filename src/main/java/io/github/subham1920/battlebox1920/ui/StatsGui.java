@@ -7,6 +7,7 @@ import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.Inventory;
@@ -32,6 +33,7 @@ public final class StatsGui implements InventoryHolder {
     private static final int KILLS_SLOT = 12;
     private static final int POINTS_SLOT = 14;
     private static final int CENTER_SLOT = 16;
+    private static final int TOP_LEADERBOARD_SLOT = 20;
     private static final int CLOSE_SLOT = 22;
 
     private final Inventory inventory;
@@ -59,7 +61,15 @@ public final class StatsGui implements InventoryHolder {
     }
 
     public void handleClick(@NotNull InventoryClickEvent event, @NotNull Player player) {
-        if (event.getRawSlot() == CLOSE_SLOT) {
+        int slot = event.getRawSlot();
+        if (slot == TOP_LEADERBOARD_SLOT) {
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.15f);
+            player.closeInventory();
+            player.performCommand("bb top");
+            return;
+        }
+        if (slot == CLOSE_SLOT) {
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.0f);
             player.closeInventory();
         }
     }
@@ -132,6 +142,11 @@ public final class StatsGui implements InventoryHolder {
                 )
         ));
 
+        inventory.setItem(TOP_LEADERBOARD_SLOT, simpleItem(
+                Material.NETHER_STAR,
+                "<gold><bold>View Top 10 Leaderboard</bold></gold>",
+                List.of("<gray>Click to display the server</gray>", "<gray>Top 10 leaderboard in chat.</gray>")
+        ));
         inventory.setItem(CLOSE_SLOT, simpleItem(Material.BARRIER, "<red><bold>Close</bold></red>", List.of()));
     }
 

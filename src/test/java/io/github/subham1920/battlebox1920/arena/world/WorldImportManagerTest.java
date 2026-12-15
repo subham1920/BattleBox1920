@@ -268,6 +268,38 @@ class WorldImportManagerTest {
     }
 
     @Test
+    void extractsDotSlashWrapperAndMixedDotSlashRootArchivesCleanly() throws IOException {
+        Path pluginWorldsDir = tempDir.resolve("plugin_worlds");
+        Path serverWorldsDir = tempDir.resolve("server_worlds");
+        Files.createDirectories(pluginWorldsDir);
+        Files.createDirectories(serverWorldsDir);
+        byte[] validLevelDat = createGzipLevelDatBytes();
+
+        // Case A: ./MyMap/level.dat wrapper archive (zip -r map.zip ./MyMap)
+        Path dotNestedZip = pluginWorldsDir.resolve("dot_nested.zip");
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(dotNestedZip))) {
+            putBytes(zos, "./MyMap/level.dat", validLevelDat);
+            putBytes(zos, "./MyMap/region/r.0.0.mca", new byte[]{1, 2, 3});
+        }
+        Path destA = serverWorldsDir.resolve("dot_nested");
+        WorldImportManager.extractZipArchive(dotNestedZip, destA);
+        assertTrue(WorldImportManager.isValidWorldDirectory(destA));
+        assertTrue(Files.exists(destA.resolve("region").resolve("r.0.0.mca")));
+        assertFalse(Files.exists(destA.resolve("MyMap")));
+
+        // Case B: ./level.dat mixed with unprefixed region/r.0.0.mca
+        Path dotMixedZip = pluginWorldsDir.resolve("dot_mixed.zip");
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(dotMixedZip))) {
+            putBytes(zos, "./level.dat", validLevelDat);
+            putBytes(zos, "region/r.0.0.mca", new byte[]{4, 5, 6});
+        }
+        Path destB = serverWorldsDir.resolve("dot_mixed");
+        WorldImportManager.extractZipArchive(dotMixedZip, destB);
+        assertTrue(WorldImportManager.isValidWorldDirectory(destB));
+        assertTrue(Files.exists(destB.resolve("region").resolve("r.0.0.mca")));
+    }
+
+    @Test
     void detectsMcworldAndReturnsBedrockChunkerConversionError() throws IOException {
         Path arenasDir = tempDir.resolve("arenas");
         Path serverWorldsDir = tempDir.resolve("server_worlds");

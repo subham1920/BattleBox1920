@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [1.0.0] - 2026-12-08
+### Fixed & Polished
+- **Bug Fixes (`#1`–`#11`) & Post-Match Scoreboard Cleanup:**
+  - Fixed match sidebar scoreboard (`bb1920_hud`) and `DEDICATED` tab visuals remaining stuck after match completion, `/bb leave`, `/bb stop`, and entity-task races (`MatchHudManager`, `MatchSidebarRenderer`, `MatchTabManager`, `BattleBoxMatch`).
+  - Fixed `onDisable()` throwing scheduler exceptions via `MatchHudManager.detachPlayer` when `plugin.isEnabled()` is `false`, ensuring safe shutdown restoration and `StorageManager` cleanup.
+  - Preserved pre-match `PendingSnapshotStore` snapshots on unexpected disconnects outside rejoinable states or with `rejoin.enabled: false`, and safely returned reconnecting players out of live arenas when `auto-rejoin-on-connect: false`.
+  - Allowed seamless reconnection during inter-round `MatchState.RESETTING` without burning `RejoinSession` grace tokens.
+  - Added failure recovery (`whenComplete`) across all `BattleBoxMatch` `RESETTING` pipelines so arenas never stay wedged in `RESETTING`.
+  - Invalidated idle `MatchManager` cached `BattleBoxMatch` / `ArenaDefinition` instances across arena edits, reloads, and deletes.
+  - Prevented `PlayerStatsCache.onMatchEnd` from overwriting disconnected players' usernames with `"Unknown"` and prevented multi-threaded `SqlStatsRepository` / `LeaderboardCache` TOCTOU races from caching stale leaderboard rows.
+  - Allowed already-fired indirect custom orbs and projectiles from eliminated players to finish dealing damage while still blocking direct spectator attacks.
+  - Fixed `./` zip path normalization in `WorldImportManager` so `./wrapper/level.dat` and mixed `./level.dat` archives import cleanly.
+  - Scoped `KitSelectorGui` team refreshes by `KitSelectionTracker` and dispatched `KitSelectorGui` / `TeamSelectorGui` refreshes strictly on each viewer's owning entity thread (`FoliaScheduler`).
+- **`/bb help` & UI/UX Improvements:** Added `/bb` and `/bb help [player|admin|setup|all]` with permission-aware clickable/hoverable commands, `/bb forcestart [arenaId]`, `/bb import` GUI shortcut, clickable `/bb list` footer actions, **Refresh** / **Mode Filter** & empty states in `ArenaSelectorGui` and `ArenaDashboardGui`, target health & kills in `SpectatorTeleporterGui`, **Top 10 Leaderboard** shortcut in `StatsGui`, **Close** button in `TeamSelectorGui`, and fixed 4-team MiniMessage colors in `ArenaChecklistGui`.
+
 ### Added
 - **Configurable `messages.yml` (`MessageManager`):** Full MiniMessage template localization with automatic missing-key merging on load/reload (`/bb reload`), migrating all match, command, kit, team, sign, and spectator messages cleanly.
 - **BedWars1058-Style World Import & Async `.zip` Support (`WorldImportManager`, `VoidChunkGenerator`, `WorldImportGui`):** Whole-world arena mode (`whole-world: true`, optional manual bounds), `/bb import <worldFolder|archive.zip> [arenaId]` with async `.zip` extraction, Zip-Slip & zip-bomb protection, smart wrapper unwrapping, and Bedrock `.mcworld` / uncompressed Bedrock folder detection linking to `chunker.app`.

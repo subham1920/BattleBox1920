@@ -2,25 +2,35 @@ package io.github.subham1920.battlebox1920.storage;
 
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import io.github.subham1920.battlebox1920.api.event.BattleBoxMatchEndEvent;
 import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
 import io.github.subham1920.battlebox1920.arena.ArenaManager;
 import io.github.subham1920.battlebox1920.arena.ArenaRepository;
+import io.github.subham1920.battlebox1920.arena.TeamColor;
 import io.github.subham1920.battlebox1920.arena.world.WorldImportManager;
 import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
+import io.github.subham1920.battlebox1920.config.CenterMaterialType;
 import io.github.subham1920.battlebox1920.config.ConfigLoader;
+import io.github.subham1920.battlebox1920.config.GameModeType;
 import io.github.subham1920.battlebox1920.config.MessageManager;
 import io.github.subham1920.battlebox1920.config.StorageType;
+import io.github.subham1920.battlebox1920.integration.PlayerStatsCache;
+import net.kyori.adventure.text.Component;
+import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.zip.GZIPOutputStream;
@@ -185,6 +195,47 @@ class StorageConfigAndImportScenarioTest {
         assertNotNull(msgs);
         assertTrue(msgs.hasKey("match.joined"));
         assertTrue(msgs.hasKey("match.all-opponents-eliminated"));
+    }
+
+    @Test
+    void playerStatsCacheNeverOverwritesDisconnectedPlayerNameWithUnknown() {
+        SqlStatsRepository repo = newSqliteRepository(new LeaderboardCache());
+        try {
+            UUID aliceId = UUID.randomUUID();
+            repo.loadOrCreate(aliceId, "Alice").join();
+            repo.recordRoundResult(aliceId, "Alice", 2, 0, 3, 100, RoundOutcome.WIN).join();
+
+            PlayerStatsCache statsCache = new PlayerStatsCache(() -> repo);
+            statsCache.put(repo.findByUuid(aliceId).join().orElseThrow());
+
+            Player aliceProxy = (Player) Proxy.newProxyInstance(
+                    Player.class.getClassLoader(),
+                    new Class<?>[]{Player.class},
+                    (p, m, a) -> switch (m.getName()) {
+                        case "getUniqueId" -> aliceId;
+                        case "getName" -> "Alice";
+                        default -> null;
+                    }
+            );
+            statsCache.onQuit(new PlayerQuitEvent(aliceProxy, Component.empty(), PlayerQuitEvent.QuitReason.DISCONNECTED));
+
+            ArenaDefinition arena = ArenaDefinition.createDraft(
+                    "a1", "Arena", "world", GameModeType.STANDALONE_4V4, CenterMaterialType.WOOL, 60, 15, false, true
+            );
+            statsCache.onMatchEnd(new BattleBoxMatchEndEvent(arena, TeamColor.RED, Map.of(aliceId, 100)));
+
+            // Flush SQL executor
+            PlayerStats after = repo.findByUuid(aliceId).join().orElseThrow();
+            assertEquals("Alice", after.lastKnownName());
+            assertEquals(null, statsCache.getCached(aliceId),
+                    "Disconnected player should remain absent from cache after match end");
+
+            // Also verify SqlDialect never overwrites real username even if Unknown is explicitly passed
+            PlayerStats guarded = repo.loadOrCreate(aliceId, "Unknown").join();
+            assertEquals("Alice", guarded.lastKnownName());
+        } finally {
+            repo.close();
+        }
     }
 
     private static byte[] gzipNbtBytes() throws IOException {

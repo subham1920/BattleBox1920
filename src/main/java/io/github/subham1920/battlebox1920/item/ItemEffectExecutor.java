@@ -70,10 +70,9 @@ public final class ItemEffectExecutor {
                     combatContext.recordDamage(target.getUniqueId(), sourceUuid);
                 }
                 Entity causer = sourceUuid != null ? Bukkit.getEntity(sourceUuid) : directCausingEntity;
-                Entity direct = directCausingEntity != null ? directCausingEntity : causer;
                 DamageSource.Builder builder = DamageSource.builder(DamageType.MAGIC);
-                if (direct != null) {
-                    builder.withDirectEntity(direct);
+                if (directCausingEntity != null) {
+                    builder.withDirectEntity(directCausingEntity);
                 }
                 if (causer != null) {
                     builder.withCausingEntity(causer);

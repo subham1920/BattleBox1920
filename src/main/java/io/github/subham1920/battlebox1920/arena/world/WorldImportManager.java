@@ -35,6 +35,7 @@ import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Enumeration;
 import java.util.HashSet;
@@ -1047,12 +1048,22 @@ public final class WorldImportManager {
         if (normalized.startsWith("/") || normalized.matches("^[A-Za-z]:.*")) {
             throw new IOException("Zip-Slip absolute path rejected: " + rawEntryName);
         }
+        boolean trailingSlash = normalized.endsWith("/");
+        List<String> cleanSegments = new ArrayList<>();
         for (String segment : normalized.split("/")) {
+            if (segment.isEmpty() || ".".equals(segment)) {
+                continue;
+            }
             if ("..".equals(segment)) {
                 throw new IOException("Zip-Slip traversal segment '..' rejected: " + rawEntryName);
             }
+            cleanSegments.add(segment);
         }
-        return normalized;
+        if (cleanSegments.isEmpty()) {
+            return "";
+        }
+        String joined = String.join("/", cleanSegments);
+        return trailingSlash ? joined + "/" : joined;
     }
 
     private static boolean isMacJunkPath(@NotNull String normalizedPath) {

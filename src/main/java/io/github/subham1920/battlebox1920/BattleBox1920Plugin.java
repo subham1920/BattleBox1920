@@ -158,6 +158,7 @@ public final class BattleBox1920Plugin extends JavaPlugin {
         this.matchManager.setArenaStatusListener(
                 arenaId -> signManager.updateSignsForArena(arenaId, arenaManager, matchManager)
         );
+        this.arenaManager.setArenaChangeListener(arenaId -> matchManager.invalidateArena(arenaId));
         this.setupSessionManager.setMatchGuards(
                 uuid -> matchManager.matchForPlayer(uuid).isPresent(),
                 matchManager::isArenaRunningMatch
@@ -255,26 +256,50 @@ public final class BattleBox1920Plugin extends JavaPlugin {
         getServer().getServicesManager().unregisterAll(this);
         BattleBoxAPIProvider.unregister();
 
-        if (matchManager != null) {
-            matchManager.shutdownAll();
-        }
-        if (setupSessionManager != null) {
-            setupSessionManager.exitAll();
-        }
-        if (timedOrbManager != null) {
-            timedOrbManager.cancelAll();
-        }
-        if (scheduler != null) {
-            scheduler.cancelAll();
-        }
-        if (storageManager != null) {
-            storageManager.stop();
-        }
-        if (metricsManager != null) {
-            metricsManager.shutdown();
-            metricsManager = null;
-        }
+        runDisableStep("shutting down matches", () -> {
+            if (matchManager != null) {
+                matchManager.shutdownAll();
+            }
+        });
+        runDisableStep("exiting setup sessions", () -> {
+            if (setupSessionManager != null) {
+                setupSessionManager.exitAll();
+            }
+        });
+        runDisableStep("cancelling timed orbs", () -> {
+            if (timedOrbManager != null) {
+                timedOrbManager.cancelAll();
+            }
+        });
+        runDisableStep("cancelling scheduled tasks", () -> {
+            if (scheduler != null) {
+                scheduler.cancelAll();
+            }
+        });
+        runDisableStep("stopping storage manager", () -> {
+            if (storageManager != null) {
+                storageManager.stop();
+            }
+        });
+        runDisableStep("shutting down metrics", () -> {
+            if (metricsManager != null) {
+                metricsManager.shutdown();
+                metricsManager = null;
+            }
+        });
         getLogger().info("BattleBox1920 disabled cleanly.");
+    }
+
+    private void runDisableStep(@NotNull String context, @NotNull Runnable action) {
+        try {
+            action.run();
+        } catch (Throwable t) {
+            if (errorLogger != null) {
+                errorLogger.log(context + " on plugin disable", t);
+            } else {
+                getLogger().log(java.util.logging.Level.SEVERE, "Error while " + context + " on disable", t);
+            }
+        }
     }
 
     /**

@@ -51,6 +51,18 @@ public final class PlayerStatsCache implements Listener {
         );
     }
 
+    public void refreshExistingReadOnlyAsync(@NotNull UUID uuid) {
+        ErrorLogger.global().handleFuture(
+                statsRepositorySupplier.get().findByUuid(uuid).thenAccept(optStats -> {
+                    if (optStats != null && optStats.isPresent()) {
+                        PlayerStats updated = optStats.get();
+                        cache.computeIfPresent(uuid, (ignored, existing) -> updated);
+                    }
+                }),
+                "refreshing cached stats for " + uuid
+        );
+    }
+
     @EventHandler
     public void onJoin(@NotNull PlayerJoinEvent event) {
         Player player = event.getPlayer();
@@ -65,9 +77,8 @@ public final class PlayerStatsCache implements Listener {
     @EventHandler
     public void onRoundEnd(@NotNull BattleBoxRoundEndEvent event) {
         for (UUID uuid : ListCopy.copyKeys(cache)) {
-            PlayerStats existing = cache.get(uuid);
-            if (existing != null) {
-                refreshAsync(uuid, existing.lastKnownName());
+            if (cache.containsKey(uuid)) {
+                refreshExistingReadOnlyAsync(uuid);
             }
         }
     }
@@ -75,9 +86,9 @@ public final class PlayerStatsCache implements Listener {
     @EventHandler
     public void onMatchEnd(@NotNull BattleBoxMatchEndEvent event) {
         for (UUID uuid : event.getFinalPlayerScores().keySet()) {
-            PlayerStats existing = cache.get(uuid);
-            String name = existing != null ? existing.lastKnownName() : "Unknown";
-            refreshAsync(uuid, name);
+            if (cache.containsKey(uuid)) {
+                refreshExistingReadOnlyAsync(uuid);
+            }
         }
     }
 
