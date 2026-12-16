@@ -43,7 +43,8 @@ class KitConfigLoaderTest {
                 .map(KitItemEntry::material)
                 .toList();
         assertTrue(materials.contains(Material.IRON_CHESTPLATE), "Tank kit must include IRON_CHESTPLATE");
-        assertTrue(tank.items().stream().anyMatch(e -> "SPARK_HEAL".equals(e.customItemId())));
+        assertTrue(materials.contains(Material.GOLDEN_APPLE), "Tank kit must include GOLDEN_APPLE");
+        assertTrue(tank.items().stream().anyMatch(e -> "SPARK_ABSORPTION".equals(e.customItemId())));
         assertTrue(tank.items().stream().anyMatch(e -> "SPARK_SLOWNESS".equals(e.customItemId())));
     }
 }

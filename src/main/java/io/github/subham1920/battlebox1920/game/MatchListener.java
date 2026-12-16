@@ -558,8 +558,7 @@ public final class MatchListener implements Listener {
             return false;
         }
         return reason == EntityRegainHealthEvent.RegainReason.SATIATED
-                || reason == EntityRegainHealthEvent.RegainReason.REGEN
-                || reason == EntityRegainHealthEvent.RegainReason.EATING;
+                || reason == EntityRegainHealthEvent.RegainReason.REGEN;
     }
 
     private static boolean isDirectSpectatorHit(@NotNull EntityDamageEvent event) {

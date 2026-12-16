@@ -81,6 +81,9 @@ public final class CustomItemFactory {
                     + formatHearts(def.directAmount()) + "</green>"));
         } else if (def.effectKind() == ItemEffectKind.CLEANSE_NEGATIVE) {
             lore.add(SetupMessages.guiText("<dark_gray>•</dark_gray> <gray>Effect:</gray> <aqua>Removes negative effects</aqua>"));
+        } else if (def.effectKind() == ItemEffectKind.EXPLOSIVE_BLAST) {
+            lore.add(SetupMessages.guiText("<dark_gray>•</dark_gray> <gray>Blast Damage:</gray> <red>"
+                    + formatHearts(def.directAmount()) + "</red> <gray>+ Knockback</gray>"));
         }
 
         if (def.radius() > 0.0) {
@@ -100,7 +103,7 @@ public final class CustomItemFactory {
         return switch (def.type()) {
             case SPARK -> def.offensiveLeftClick() ? "Spark (Left-Click Enemy)" : "Spark (Right-Click Self)";
             case ORB -> "Thrown Orb";
-            case TIMED_ORB -> "Timed Orb";
+            case TIMED_ORB -> def.effectKind() == ItemEffectKind.EXPLOSIVE_BLAST ? "Timed Explosive" : "Timed Orb";
         };
     }
 

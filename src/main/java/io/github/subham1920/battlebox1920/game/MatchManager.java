@@ -226,13 +226,14 @@ public final class MatchManager implements CombatContext {
         }
         RejoinSession session = rejoinRegistry.peekValid(player.getUniqueId()).orElse(null);
         if (session == null) {
+            restorePendingSnapshotIfAny(player);
             if (!auto) {
                 msgs.send(player, "match.rejoin-none");
             }
             return false;
         }
         BattleBoxMatch match = matchesByArena.get(session.arenaId());
-        if (match == null || !match.rejoinPlayer(player, session)) {
+        if (match == null || !match.isRejoinWindowOpen() || !match.rejoinPlayer(player, session)) {
             rejoinRegistry.consumeIfMatches(player.getUniqueId(), session);
             restorePendingSnapshotIfAny(player);
             msgs.send(player, "match.rejoin-already-ended");
@@ -248,25 +249,41 @@ public final class MatchManager implements CombatContext {
         if (cfg.rejoin().enabled() && rejoinRegistry.peekValid(player.getUniqueId()).isPresent()) {
             if (cfg.rejoin().autoRejoinOnConnect()) {
                 scheduler.runForEntityDelayed(player, () -> {
-                    if (player.isOnline() && !matchByPlayer.containsKey(player.getUniqueId())) {
-                        rejoinMatch(player, true);
+                    if (!player.isOnline() || matchByPlayer.containsKey(player.getUniqueId())) {
+                        return;
+                    }
+                    boolean rejoined = rejoinMatch(player, true);
+                    if (!rejoined && configSupplier.get().serverMode() == ServerMode.DEDICATED
+                            && !matchByPlayer.containsKey(player.getUniqueId())) {
+                        joinArena(player, null);
                     }
                 }, null, 5L);
                 return;
             }
             RejoinSession pendingSession = rejoinRegistry.peekValid(player.getUniqueId()).orElse(null);
             scheduler.runForEntityDelayed(player, () -> {
-                if (!player.isOnline()) {
+                if (!player.isOnline() || matchByPlayer.containsKey(player.getUniqueId())) {
+                    return;
+                }
+                boolean stillRejoinable = false;
+                if (pendingSession != null && rejoinRegistry.peekValid(player.getUniqueId()).isPresent()) {
+                    BattleBoxMatch match = matchesByArena.get(pendingSession.arenaId());
+                    if (match != null && match.isRejoinWindowOpen()
+                            && match.parkReconnectingPlayerOutsideArena(player.getUniqueId())) {
+                        stillRejoinable = true;
+                    }
+                }
+                if (stillRejoinable && rejoinRegistry.peekValid(player.getUniqueId()).isPresent()) {
+                    MessageManager.global().send(player, "match.rejoin-prompt");
                     return;
                 }
                 if (pendingSession != null) {
-                    BattleBoxMatch match = matchesByArena.get(pendingSession.arenaId());
-                    if (match != null && !matchByPlayer.containsKey(player.getUniqueId())) {
-                        match.parkReconnectingPlayerOutsideArena(player.getUniqueId());
-                    }
+                    rejoinRegistry.consumeIfMatches(player.getUniqueId(), pendingSession);
                 }
-                if (rejoinRegistry.peekValid(player.getUniqueId()).isPresent()) {
-                    MessageManager.global().send(player, "match.rejoin-prompt");
+                restorePendingSnapshotIfAny(player);
+                if (configSupplier.get().serverMode() == ServerMode.DEDICATED
+                        && !matchByPlayer.containsKey(player.getUniqueId())) {
+                    joinArena(player, null);
                 }
             }, null, 10L);
             if (cfg.serverMode() == ServerMode.DEDICATED) {

@@ -21,6 +21,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.potion.PotionEffectTypeCategory;
+import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -47,6 +48,17 @@ public final class ItemEffectExecutor {
     public static void applySingleTarget(
             @NotNull CustomItemDefinition def,
             @NotNull LivingEntity target,
+            @Nullable UUID sourceUuid,
+            @Nullable Entity directCausingEntity,
+            @NotNull CombatContext combatContext
+    ) {
+        applySingleTargetWithCenter(def, target, null, sourceUuid, directCausingEntity, combatContext);
+    }
+
+    private static void applySingleTargetWithCenter(
+            @NotNull CustomItemDefinition def,
+            @NotNull LivingEntity target,
+            @Nullable Location epicenter,
             @Nullable UUID sourceUuid,
             @Nullable Entity directCausingEntity,
             @NotNull CombatContext combatContext
@@ -85,7 +97,35 @@ public final class ItemEffectExecutor {
                     }
                 }
             }
+            case EXPLOSIVE_BLAST -> {
+                if (sourceUuid != null) {
+                    combatContext.recordDamage(target.getUniqueId(), sourceUuid);
+                }
+                Entity causer = sourceUuid != null ? Bukkit.getEntity(sourceUuid) : directCausingEntity;
+                if (def.directAmount() > 0.0) {
+                    target.damage(def.directAmount(), buildMagicDamageSource(directCausingEntity, causer));
+                }
+                Location origin = epicenter != null
+                        ? epicenter
+                        : (directCausingEntity != null ? directCausingEntity.getLocation() : target.getLocation());
+                target.setVelocity(target.getVelocity().add(computeKnockbackVector(origin, target.getLocation())));
+            }
         }
+    }
+
+    /**
+     * Computes outward knockback away from an explosion epicenter without breaking arena blocks.
+     */
+    public static @NotNull Vector computeKnockbackVector(@NotNull Location epicenter, @NotNull Location targetLocation) {
+        Objects.requireNonNull(epicenter, "epicenter");
+        Objects.requireNonNull(targetLocation, "targetLocation");
+        Vector delta = targetLocation.toVector().subtract(epicenter.toVector());
+        delta.setY(0.0);
+        Vector knockback = delta.lengthSquared() > 1.0e-4
+                ? delta.normalize().multiply(0.85)
+                : new Vector(0.0, 0.0, 0.0);
+        knockback.setY(0.45);
+        return knockback;
     }
 
     public static int triggerAreaOfEffect(
@@ -111,7 +151,7 @@ public final class ItemEffectExecutor {
             if (!combatContext.canAffect(sourceUuid, living, def.targetFilter())) {
                 continue;
             }
-            applySingleTarget(def, living, sourceUuid, directSource, combatContext);
+            applySingleTargetWithCenter(def, living, center, sourceUuid, directSource, combatContext);
             hitCount++;
         }
 
@@ -134,6 +174,12 @@ public final class ItemEffectExecutor {
     public static void spawnBurstVisuals(@NotNull CustomItemDefinition def, @NotNull Location center) {
         World world = center.getWorld();
         if (world == null) {
+            return;
+        }
+        if (def.effectKind() == ItemEffectKind.EXPLOSIVE_BLAST) {
+            world.spawnParticle(Particle.EXPLOSION_EMITTER, center.clone().add(0, 0.5, 0), 1, 0, 0, 0, 0);
+            world.spawnParticle(Particle.FLAME, center.clone().add(0, 0.4, 0), 24, 0.9, 0.4, 0.9, 0.08);
+            world.playSound(center, Sound.ENTITY_GENERIC_EXPLODE, 1.1f, 1.0f);
             return;
         }
         Particle.DustOptions dust = new Particle.DustOptions(def.particleColor(), 1.3f);

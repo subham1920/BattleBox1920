@@ -328,4 +328,142 @@ class DisconnectAndRejoinScenarioTest {
         h.platform.runAllDelayedTasks();
         assertTrue(match.playerState(b1).isPresent());
     }
+
+    @Test
+    void rejoinRejectedDuringFinalRoundEndAndMatchEndAndRestoresSnapshotOnce() {
+        MatchTestHarness h = new MatchTestHarness(
+                tempDir.resolve("ending"), GameModeType.STANDALONE_4V4, ServerMode.MULTI_ARENA, 2, 1, false, false
+        );
+        UUID r1 = UUID.randomUUID(), b1 = UUID.randomUUID(), b2 = UUID.randomUUID();
+        h.joinPlayer(r1, "R1");
+        h.joinPlayer(b1, "B1");
+        h.joinPlayer(b2, "B2");
+        h.match.selectLobbyTeam(r1, TeamColor.RED);
+        h.match.selectLobbyTeam(b1, TeamColor.BLUE);
+        h.match.selectLobbyTeam(b2, TeamColor.BLUE);
+        h.match.forceStart();
+        h.startRoundFromKitSelection();
+
+        // b1 disconnects mid-final round -> valid RejoinSession while ACTIVE
+        h.match.handleUnexpectedDisconnect(b1, "B1");
+        RejoinSession staleSession = h.rejoinRegistry.peekValid(b1).orElseThrow();
+        assertTrue(h.match.isRejoinWindowOpen());
+
+        // Final round ends (Round 1 of 1) -> ROUND_END with match ending, NOT another round
+        h.fillAllCenterBlocks(r1);
+        assertEquals(MatchState.ROUND_END, h.match.state());
+        assertFalse(h.match.isRejoinWindowOpen(), "Final-round ROUND_END must close rejoin window");
+        assertTrue(h.rejoinRegistry.peekValid(b1).isEmpty(), "Final-round end must clear pending rejoin sessions");
+        assertFalse(h.match.rejoinPlayer(b1, "B1", staleSession),
+                "Player must NOT rejoin when final round already ended");
+        assertFalse(h.match.parkReconnectingPlayerOutsideArena(b1),
+                "Player must NOT be parked as pending rejoin when match is already ending");
+
+        // Pre-match snapshot is immediately available for restore (and not duplicated in MATCH_END)
+        assertNotNull(h.pendingSnapshots.consume(b1),
+                "Expected pre-match inventory snapshot to be restored on rejected final-round rejoin");
+        assertNull(h.pendingSnapshots.consume(b1));
+
+        // Transition to MATCH_END -> post-match reset still refuses rejoin and keeps snapshot cleared
+        h.advancePhaseToNextRoundOrEnd();
+        assertEquals(MatchState.MATCH_END, h.match.state());
+        assertFalse(h.match.isRejoinWindowOpen());
+        assertFalse(h.match.rejoinPlayer(b1, "B1", staleSession));
+        assertNull(h.pendingSnapshots.consume(b1),
+                "Consumed pre-match snapshot must never be re-queued in MATCH_END");
+    }
+
+    @Test
+    void disconnectDuringFinalRoundEndImmediatelyPreservesPendingSnapshotInsteadOfOpeningRejoin() {
+        MatchTestHarness h = new MatchTestHarness(
+                tempDir.resolve("final-dc"), GameModeType.STANDALONE_4V4, ServerMode.MULTI_ARENA, 2, 1, false, false
+        );
+        UUID r1 = UUID.randomUUID(), b1 = UUID.randomUUID(), b2 = UUID.randomUUID();
+        h.joinPlayer(r1, "R1");
+        h.joinPlayer(b1, "B1");
+        h.joinPlayer(b2, "B2");
+        h.match.selectLobbyTeam(r1, TeamColor.RED);
+        h.match.selectLobbyTeam(b1, TeamColor.BLUE);
+        h.match.selectLobbyTeam(b2, TeamColor.BLUE);
+        h.match.forceStart();
+        h.startRoundFromKitSelection();
+
+        // Final round ends cleanly -> ROUND_END
+        h.fillAllCenterBlocks(r1);
+        assertEquals(MatchState.ROUND_END, h.match.state());
+        assertFalse(h.match.isRejoinWindowOpen());
+
+        // Disconnecting now must remove player and preserve pre-match snapshot immediately
+        h.match.handleUnexpectedDisconnect(b1, "B1");
+        assertTrue(h.rejoinRegistry.peekValid(b1).isEmpty());
+        assertTrue(h.match.playerState(b1).isEmpty());
+        assertNotNull(h.pendingSnapshots.consume(b1));
+    }
+
+    @Test
+    void rejoinRejectedDuringPostMatchResetting() {
+        CompletableFuture<Void> postReset = new CompletableFuture<>();
+        MatchTestHarness h = new MatchTestHarness(
+                tempDir.resolve("postreset"), GameModeType.STANDALONE_4V4, ServerMode.MULTI_ARENA, 2, 1, false, false
+        );
+        BattleBoxMatch match = new BattleBoxMatch(
+                h.match.arena(),
+                () -> h.config,
+                new ArenaResetStrategy() {
+                    @Override public String id() { return "CTRL_POST"; }
+                    @Override public CompletableFuture<Void> captureBaseline(ArenaDefinition arena) {
+                        return CompletableFuture.completedFuture(null);
+                    }
+                    @Override public void recordBlockChange(Location location, BlockData originalData) { }
+                    @Override public CompletableFuture<Void> resetArena(ArenaDefinition arena) {
+                        return postReset;
+                    }
+                    @Override public CompletableFuture<Void> fillCenterNeutral(ArenaDefinition arena, CenterMaterialType mat) {
+                        return CompletableFuture.completedFuture(null);
+                    }
+                },
+                h.kitManager,
+                new KitLoadoutApplier(
+                        new NamespacedKey("battlebox1920", "locked_armor"),
+                        new CustomItemRegistry(),
+                        new CustomItemFactory(new CustomItemRegistry())
+                ),
+                h.statsRepository,
+                h.rejoinRegistry,
+                h.pendingSnapshots,
+                h.platform,
+                Logger.getLogger("PostResetRejoinTest"),
+                h.removedCallbacks::add,
+                ignored -> { }
+        );
+
+        UUID r1 = UUID.randomUUID(), b1 = UUID.randomUUID(), b2 = UUID.randomUUID();
+        h.platform.onlinePlayers.addAll(List.of(r1, b1, b2));
+        match.joinPlayer(r1, "R1");
+        match.joinPlayer(b1, "B1");
+        match.joinPlayer(b2, "B2");
+        match.selectLobbyTeam(r1, TeamColor.RED);
+        match.selectLobbyTeam(b1, TeamColor.BLUE);
+        match.selectLobbyTeam(b2, TeamColor.BLUE);
+        match.forceStart();
+        for (int i = 0; i < 16; i++) match.tickSecond(); // -> ACTIVE
+
+        match.handleUnexpectedDisconnect(b1, "B1");
+        RejoinSession capturedSession = h.rejoinRegistry.peekValid(b1).orElseThrow();
+
+        // Final round caps -> ROUND_END -> MATCH_END -> post-match RESETTING
+        MatchPlayerState r1State = match.playerState(r1).orElseThrow();
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) {
+                match.onCenterBlockPlaced(new io.github.subham1920.battlebox1920.arena.BlockPos(x, 64, z), r1State);
+            }
+        }
+        for (int i = 0; i < 12; i++) match.tickSecond();
+        assertEquals(MatchState.RESETTING, match.state());
+        assertFalse(match.isRejoinWindowOpen());
+        assertFalse(match.rejoinPlayer(b1, "B1", capturedSession));
+        assertNotNull(h.pendingSnapshots.consume(b1));
+        postReset.complete(null);
+        assertEquals(MatchState.WAITING, match.state());
+    }
 }

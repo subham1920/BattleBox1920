@@ -443,14 +443,18 @@ public final class BattleBoxMatch {
         handleUnexpectedDisconnect(player.getUniqueId(), player.getName());
     }
 
+    public synchronized boolean isRejoinWindowOpen() {
+        return switch (state) {
+            case KIT_SELECTION, ACTIVE -> true;
+            case ROUND_END -> currentRound < totalRounds;
+            case RESETTING -> resettingBetweenRounds && currentRound < totalRounds;
+            default -> false;
+        };
+    }
+
     public synchronized void handleUnexpectedDisconnect(@NotNull UUID playerId, @NotNull String playerName) {
         BattleBoxConfig.RejoinConfig rejoinCfg = configSupplier.get().rejoin();
-        boolean interRoundReset = state == MatchState.RESETTING && resettingBetweenRounds;
-        boolean rejoinableState = state == MatchState.KIT_SELECTION
-                || state == MatchState.ACTIVE
-                || state == MatchState.ROUND_END
-                || interRoundReset;
-        if (!rejoinCfg.enabled() || !rejoinableState) {
+        if (!rejoinCfg.enabled() || !isRejoinWindowOpen()) {
             removePlayer(playerId, playerName, false, true);
             return;
         }
@@ -514,6 +518,10 @@ public final class BattleBoxMatch {
         if (mp == null || !mp.isDisconnected()) {
             return false;
         }
+        if (!isRejoinWindowOpen()) {
+            storePendingSnapshotIfDisconnected(mp);
+            return false;
+        }
         if (mp.isParkedOutsideArena()) {
             return true;
         }
@@ -539,14 +547,13 @@ public final class BattleBoxMatch {
             @NotNull String playerName,
             @NotNull RejoinSession session
     ) {
-        boolean interRoundReset = state == MatchState.RESETTING && resettingBetweenRounds;
-        if (state != MatchState.KIT_SELECTION
-                && state != MatchState.ACTIVE
-                && state != MatchState.ROUND_END
-                && !interRoundReset) {
+        MatchPlayerState mp = playerStates.get(playerId);
+        if (!isRejoinWindowOpen()) {
+            if (mp != null && mp.isDisconnected()) {
+                storePendingSnapshotIfDisconnected(mp);
+            }
             return false;
         }
-        MatchPlayerState mp = playerStates.get(playerId);
         if (mp == null) {
             return false;
         }
@@ -634,18 +641,7 @@ public final class BattleBoxMatch {
             roster.remove(uuid);
             onPlayerRemoved.accept(uuid);
             if (mp != null) {
-                if (platform.isPlayerOnline(uuid)) {
-                    platform.restoreOnLeaveOrReset(
-                            uuid,
-                            arena,
-                            mp.preMatchSnapshot(),
-                            serverMode,
-                            participantsSnapshot,
-                            false
-                    );
-                } else {
-                    storePendingSnapshotIfDisconnected(mp);
-                }
+                restoreOrStoreSnapshotOnTeardown(mp, serverMode, participantsSnapshot, null);
             }
         }
         platform.clearSpectators();
@@ -1066,6 +1062,9 @@ public final class BattleBoxMatch {
         totalPhaseSeconds = INTERMISSION_SECONDS;
 
         platform.cancelTimedOrbs(arena.id());
+        if (currentRound >= totalRounds) {
+            rejoinRegistry.clearArena(arena.id());
+        }
 
         ScoreCalculator calculator = new ScoreCalculator(configSupplier.get().rules());
         EnumMap<TeamColor, RoundOutcome> teamOutcomes = new EnumMap<>(TeamColor.class);
@@ -1099,6 +1098,9 @@ public final class BattleBoxMatch {
                     mp.roundPoints(),
                     outcome
             ), "recording round result for " + mp.name());
+            if (currentRound >= totalRounds && mp.isDisconnected()) {
+                storePendingSnapshotIfDisconnected(mp);
+            }
         }
 
         platform.fireRoundEnd(arena, currentRound, winningTeam, teamOutcomes, fullCapture);
@@ -1244,20 +1246,7 @@ public final class BattleBoxMatch {
                 roster.remove(uuid);
                 onPlayerRemoved.accept(uuid);
                 if (mp != null) {
-                    if (platform.isPlayerOnline(uuid)) {
-                        if (!mp.isParkedOutsideArena()) {
-                            platform.restoreOnLeaveOrReset(
-                                    uuid,
-                                    arena,
-                                    mp.preMatchSnapshot(),
-                                    serverMode,
-                                    participantsSnapshot,
-                                    false
-                            );
-                        }
-                    } else {
-                        storePendingSnapshotIfDisconnected(mp);
-                    }
+                    restoreOrStoreSnapshotOnTeardown(mp, serverMode, participantsSnapshot, null);
                 }
             }
             platform.clearSpectators();
@@ -1338,21 +1327,7 @@ public final class BattleBoxMatch {
             roster.remove(uuid);
             onPlayerRemoved.accept(uuid);
             if (mp != null) {
-                if (platform.isPlayerOnline(uuid)) {
-                    platform.sendMiniMessage(uuid, reason);
-                    if (!mp.isParkedOutsideArena()) {
-                        platform.restoreOnLeaveOrReset(
-                                uuid,
-                                arena,
-                                mp.preMatchSnapshot(),
-                                serverMode,
-                                participantsSnapshot,
-                                false
-                        );
-                    }
-                } else {
-                    storePendingSnapshotIfDisconnected(mp);
-                }
+                restoreOrStoreSnapshotOnTeardown(mp, serverMode, participantsSnapshot, reason);
             }
         }
         platform.clearSpectators();
@@ -1475,12 +1450,38 @@ public final class BattleBoxMatch {
         }
     }
 
+    private void restoreOrStoreSnapshotOnTeardown(
+            @NotNull MatchPlayerState mp,
+            @NotNull ServerMode serverMode,
+            @NotNull Collection<UUID> participantsSnapshot,
+            @Nullable String onlineNotice
+    ) {
+        if (!mp.isDisconnected() && platform.isPlayerOnline(mp.uuid())) {
+            if (onlineNotice != null) {
+                platform.sendMiniMessage(mp.uuid(), onlineNotice);
+            }
+            if (!mp.isParkedOutsideArena()) {
+                platform.restoreOnLeaveOrReset(
+                        mp.uuid(),
+                        arena,
+                        mp.preMatchSnapshot(),
+                        serverMode,
+                        participantsSnapshot,
+                        false
+                );
+            }
+            return;
+        }
+        storePendingSnapshotIfDisconnected(mp);
+    }
+
     private void storePendingSnapshotIfDisconnected(@NotNull MatchPlayerState mp) {
         if (mp.isDisconnected()
                 && !mp.isParkedOutsideArena()
                 && mp.preMatchSnapshot() != null
                 && configSupplier.get().serverMode() == ServerMode.MULTI_ARENA) {
             pendingSnapshotStore.store(mp.uuid(), mp.preMatchSnapshot());
+            mp.setPreMatchSnapshot(null);
         }
     }
 

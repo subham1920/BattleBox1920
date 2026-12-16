@@ -190,6 +190,8 @@ class BukkitPlatformRegressionTest {
         assertTrue(output.contains("SETUP_BOUNDED_TEAMS_AND_GUI_OK"), output);
         assertTrue(output.contains("BLINDNESS_AND_INVISIBILITY_OK"), output);
         assertTrue(output.contains("MCC_HUNGER_REGEN_OK"), output);
+        assertTrue(output.contains("CUSTOM_ITEMS_EFFECTS_OK"), output);
+        assertTrue(output.contains("REJOIN_ENDED_RESTORE_OK"), output);
     }
 
     public static final class ProbeServerBuildInfo implements ServerBuildInfo {
@@ -266,6 +268,32 @@ class BukkitPlatformRegressionTest {
                             default -> defaultPrimitive(m.getReturnType());
                         }
                 );
+            }
+            if (regName.contains("mob_effect") || regName.contains("potioneffecttype")) {
+                return new org.bukkit.potion.PotionEffectType() {
+                    @Override public NamespacedKey getKey() { return key; }
+                    @Override public org.bukkit.potion.PotionEffect createEffect(int duration, int amplifier) {
+                        return new org.bukkit.potion.PotionEffect(this, duration, amplifier);
+                    }
+                    @Override public boolean isInstant() { return false; }
+                    @Override public org.bukkit.potion.PotionEffectTypeCategory getCategory() {
+                        return key.getKey().equals("poison") || key.getKey().equals("blindness") || key.getKey().equals("slowness")
+                                ? org.bukkit.potion.PotionEffectTypeCategory.HARMFUL
+                                : org.bukkit.potion.PotionEffectTypeCategory.BENEFICIAL;
+                    }
+                    @Override public org.bukkit.Color getColor() { return org.bukkit.Color.WHITE; }
+                    @Override public double getDurationModifier() { return 1.0; }
+                    @Override public int getId() { return Math.abs(key.getKey().hashCode()); }
+                    @Override public String getName() { return key.getKey().toUpperCase(java.util.Locale.ROOT); }
+                    @Override public Map<Attribute, org.bukkit.attribute.AttributeModifier> getEffectAttributes() { return Map.of(); }
+                    @Override public double getAttributeModifierAmount(Attribute attribute, int effectAmplifier) { return 0.0; }
+                    @Override @SuppressWarnings("removal") public org.bukkit.potion.PotionEffectType.Category getEffectCategory() {
+                        return org.bukkit.potion.PotionEffectType.Category.BENEFICIAL;
+                    }
+                    @Override public String getTranslationKey() { return "effect.minecraft." + key.getKey(); }
+                    @Override public String translationKey() { return "effect.minecraft." + key.getKey(); }
+                    @Override public String toString() { return "StubPotionEffectType[" + key + "]"; }
+                };
             }
             if (regName.contains("enchant")) {
                 return null;
@@ -560,6 +588,22 @@ class BukkitPlatformRegressionTest {
                         case "getName" -> "world";
                         case "getBlockAt" -> dummyBlock;
                         case "isChunkLoaded" -> false;
+                        case "getNearbyEntities" -> {
+                            Location center = (Location) a[0];
+                            double rx = (double) a[1];
+                            double ry = (double) a[2];
+                            double rz = (double) a[3];
+                            List<Entity> matched = new ArrayList<>();
+                            for (Player pl : players.values()) {
+                                Location l = pl.getLocation();
+                                if (Math.abs(l.getX() - center.getX()) <= rx
+                                        && Math.abs(l.getY() - center.getY()) <= ry
+                                        && Math.abs(l.getZ() - center.getZ()) <= rz) {
+                                    matched.add(pl);
+                                }
+                            }
+                            yield matched;
+                        }
                         default -> defaultPrimitive(m.getReturnType());
                     }
             );
@@ -1035,14 +1079,146 @@ class BukkitPlatformRegressionTest {
             }
             System.out.println("BLINDNESS_AND_INVISIBILITY_OK");
 
-            // 11. MCC hunger & natural regen rule check
+            // 11. MCC hunger & natural regen rule check (allowing Golden Apple EATING regain!)
             if (!MatchListener.shouldCancelNaturalRegen(EntityRegainHealthEvent.RegainReason.SATIATED, false)
                     || !MatchListener.shouldCancelNaturalRegen(EntityRegainHealthEvent.RegainReason.REGEN, false)
+                    || MatchListener.shouldCancelNaturalRegen(EntityRegainHealthEvent.RegainReason.EATING, false)
                     || MatchListener.shouldCancelNaturalRegen(EntityRegainHealthEvent.RegainReason.MAGIC_REGEN, false)
                     || MatchListener.shouldCancelNaturalRegen(EntityRegainHealthEvent.RegainReason.SATIATED, true)) {
-                throw new AssertionError("Expected MCC hunger rule to cancel SATIATED/REGEN when naturalRegeneration=false while allowing MAGIC_REGEN");
+                throw new AssertionError("Expected MCC hunger rule to cancel SATIATED/REGEN when naturalRegeneration=false while allowing EATING and MAGIC_REGEN");
             }
             System.out.println("MCC_HUNGER_REGEN_OK");
+
+            // 12. MCCI custom items: distinct materials, TNT_BOMB knockback + damage, Hovering, Poison, Absorption
+            CustomItemRegistry probeRegistry = new CustomItemRegistry();
+            CustomItemFactory probeFactory = new CustomItemFactory(probeRegistry);
+            ItemStack tntStack = probeFactory.createItem(probeRegistry.find("TNT_BOMB").orElseThrow(), 2);
+            ItemStack hoverStack = probeFactory.createItem(probeRegistry.find("ORB_HOVERING").orElseThrow(), 2);
+            ItemStack poisonStack = probeFactory.createItem(probeRegistry.find("TIMED_ORB_POISON").orElseThrow(), 1);
+            ItemStack absorbStack = probeFactory.createItem(probeRegistry.find("SPARK_ABSORPTION").orElseThrow(), 1);
+            if (tntStack.getType() != Material.TNT
+                    || hoverStack.getType() != Material.WIND_CHARGE
+                    || poisonStack.getType() != Material.SLIME_BALL
+                    || absorbStack.getType() != Material.HONEYCOMB) {
+                throw new AssertionError("Expected distinct vanilla Materials for MCCI custom items");
+            }
+            UUID shooterId = hudPlayer.getUniqueId();
+            UUID victimId = armorTarget.getUniqueId();
+            UUID allyId = armorViewer.getUniqueId();
+            hudPlayer.teleportAsync(new Location(world, 100.0, 65.0, 0.0));
+            armorViewer.teleportAsync(new Location(world, 100.5, 65.0, 0.0));
+            armorTarget.teleportAsync(new Location(world, 102.0, 65.0, 0.0));
+            io.github.subham1920.battlebox1920.item.CombatContext testCombat = new io.github.subham1920.battlebox1920.item.CombatContext() {
+                @Override
+                public boolean areTeammates(UUID first, UUID second) {
+                    return first.equals(second)
+                            || (first.equals(shooterId) && second.equals(allyId))
+                            || (first.equals(allyId) && second.equals(shooterId));
+                }
+
+                @Override
+                public String activeArenaId(Location location) {
+                    return "probe_arena";
+                }
+            };
+            int tntHits = ItemEffectExecutor.triggerAreaOfEffect(
+                    probeRegistry.find("TNT_BOMB").orElseThrow(),
+                    new Location(world, 100.0, 65.0, 0.0),
+                    shooterId,
+                    hudPlayer,
+                    testCombat
+            );
+            if (tntHits != 1
+                    || armorTarget.getLastDamage() != 7.0
+                    || hudPlayer.getLastDamage() != 0.0
+                    || armorViewer.getLastDamage() != 0.0
+                    || armorTarget.getVelocity().getX() <= 0.8
+                    || armorTarget.getVelocity().getY() < 0.4) {
+                throw new AssertionError("Expected TNT_BOMB to hit only enemy with 7.0 damage and outward knockback: hits="
+                        + tntHits + " dmg=" + armorTarget.getLastDamage() + " vel=" + armorTarget.getVelocity());
+            }
+            ItemEffectExecutor.triggerAreaOfEffect(
+                    probeRegistry.find("ORB_HOVERING").orElseThrow(),
+                    new Location(world, 100.5, 65.0, 0.0),
+                    shooterId,
+                    hudPlayer,
+                    testCombat
+            );
+            ItemEffectExecutor.triggerAreaOfEffect(
+                    probeRegistry.find("TIMED_ORB_POISON").orElseThrow(),
+                    new Location(world, 100.5, 65.0, 0.0),
+                    shooterId,
+                    hudPlayer,
+                    testCombat
+            );
+            ItemEffectExecutor.applySingleTarget(
+                    probeRegistry.find("SPARK_ABSORPTION").orElseThrow(),
+                    hudPlayer,
+                    shooterId,
+                    hudPlayer,
+                    testCombat
+            );
+            boolean targetHasLevitation = armorTarget.getActivePotionEffects().stream()
+                    .anyMatch(e -> e.getType().getKey().getKey().equals("levitation") && e.getAmplifier() == 1);
+            boolean targetHasPoison = armorTarget.getActivePotionEffects().stream()
+                    .anyMatch(e -> e.getType().getKey().getKey().equals("poison") && e.getAmplifier() == 1);
+            boolean shooterHasAbsorption = hudPlayer.getActivePotionEffects().stream()
+                    .anyMatch(e -> e.getType().getKey().getKey().equals("absorption"));
+            if (!targetHasLevitation || !targetHasPoison || !shooterHasAbsorption) {
+                throw new AssertionError("Expected ORB_HOVERING, TIMED_ORB_POISON, and SPARK_ABSORPTION to apply real potion effects");
+            }
+            System.out.println("CUSTOM_ITEMS_EFFECTS_OK");
+
+            // 13. Rejoin race check: auto-rejoin scheduled right before final round ends must restore pre-match inventory
+            ArenaDefinition rejoinArena = createWorldArena("rejoin_guard", CenterMaterialType.CONCRETE, 60, world);
+            arenaManager.save(rejoinArena);
+            UUID rjRedId = UUID.randomUUID();
+            UUID rjBlueId = UUID.randomUUID();
+            Player rjRed = newPlayerProxy(rjRedId, "RejoinRed", world, playerBoards, mainBoard, openViews,
+                    tabResetCalls, entityScheduleCalls, deferEntityTasks, deferredEntityTasks, pluginEnabled);
+            Player rjBlue = newPlayerProxy(rjBlueId, "RejoinBlue", world, playerBoards, mainBoard, openViews,
+                    tabResetCalls, entityScheduleCalls, deferEntityTasks, deferredEntityTasks, pluginEnabled);
+            rjBlue.getInventory().setItem(0, new StubItemStack(Material.DIAMOND_SWORD, 1));
+            players.put(rjRedId, rjRed);
+            players.put(rjBlueId, rjBlue);
+
+            matchManager.joinArena(rjRed, "rejoin_guard");
+            matchManager.joinArena(rjBlue, "rejoin_guard");
+            BattleBoxMatch rjMatch = matchManager.matchForArena("rejoin_guard").orElseThrow();
+            rjMatch.selectLobbyTeam(rjRedId, TeamColor.RED);
+            rjMatch.selectLobbyTeam(rjBlueId, TeamColor.BLUE);
+            rjMatch.forceStart();
+            for (int i = 0; i < 16; i++) rjMatch.tickSecond();
+            if (rjBlue.getInventory().getItem(0).getType() != Material.STONE_SWORD) {
+                throw new AssertionError("Expected active match kit STONE_SWORD in slot 0 before disconnect");
+            }
+
+            // Player disconnects with Battle Box kit; auto-rejoin login task is scheduled right before match ends
+            matchManager.handleQuit(rjBlue);
+            deferredEntityTasks.clear();
+            deferEntityTasks.set(true);
+            matchManager.handleJoin(rjBlue);
+            // Final round (1 of 1) ends while the auto-rejoin delayed task is still pending
+            MatchPlayerState rjRedState = rjMatch.playerState(rjRedId).orElseThrow();
+            for (int cx = -1; cx <= 1; cx++) {
+                for (int cz = -1; cz <= 1; cz++) {
+                    rjMatch.onCenterBlockPlaced(new BlockPos(cx, 64, cz), rjRedState);
+                }
+            }
+            deferEntityTasks.set(false);
+            for (Runnable r : List.copyOf(deferredEntityTasks)) {
+                r.run();
+            }
+            deferredEntityTasks.clear();
+
+            if (matchManager.isInMatch(rjBlueId)
+                    || matchManager.hasRejoinSession(rjBlueId)
+                    || rjBlue.getInventory().getItem(0) == null
+                    || rjBlue.getInventory().getItem(0).getType() != Material.DIAMOND_SWORD) {
+                throw new AssertionError("Expected rejected post-end auto-rejoin to clear Battle Box kit and restore DIAMOND_SWORD; slot0="
+                        + (rjBlue.getInventory().getItem(0) != null ? rjBlue.getInventory().getItem(0).getType() : "null"));
+            }
+            System.out.println("REJOIN_ENDED_RESTORE_OK");
         }
 
         private static Inventory createInventoryProxy(
@@ -1174,7 +1350,10 @@ class BukkitPlatformRegressionTest {
                 Map<UUID, Map<UUID, Map<EquipmentSlot, ItemStack>>> equipmentSent
         ) {
             playerBoards.put(uuid, mainBoard);
-            Location loc = new Location(world, 0, 65, 0);
+            java.util.concurrent.atomic.AtomicReference<Location> playerLoc = new java.util.concurrent.atomic.AtomicReference<>(new Location(world, 0, 65, 0));
+            org.bukkit.util.Vector[] velocity = new org.bukkit.util.Vector[]{new org.bukkit.util.Vector(0, 0, 0)};
+            double[] lastDamage = new double[]{0.0};
+            List<org.bukkit.potion.PotionEffect> activeEffects = new ArrayList<>();
             ItemStack[] storage = new ItemStack[36];
             ItemStack[] armor = new ItemStack[4];
             ItemStack[] offhand = new ItemStack[]{new StubItemStack(Material.AIR)};
@@ -1252,7 +1431,7 @@ class BukkitPlatformRegressionTest {
                     EntityScheduler.class.getClassLoader(),
                     new Class<?>[]{EntityScheduler.class},
                     (p, m, a) -> {
-                        if (m.getName().equals("run")) {
+                        if (m.getName().equals("run") || m.getName().equals("runDelayed")) {
                             runForEntityCount.incrementAndGet();
                             if (!pluginEnabled.get()) {
                                 throw new IllegalStateException("Plugin attempted to register task while disabled");
@@ -1282,7 +1461,26 @@ class BukkitPlatformRegressionTest {
                         case "getName" -> name;
                         case "isOnline" -> true;
                         case "getWorld" -> world;
-                        case "getLocation" -> loc;
+                        case "getLocation" -> playerLoc.get();
+                        case "getVelocity" -> velocity[0].clone();
+                        case "setVelocity" -> {
+                            velocity[0] = ((org.bukkit.util.Vector) a[0]).clone();
+                            yield null;
+                        }
+                        case "damage" -> {
+                            if (a != null && a.length >= 1 && a[0] instanceof Double d) {
+                                lastDamage[0] = d;
+                            }
+                            yield null;
+                        }
+                        case "getLastDamage" -> lastDamage[0];
+                        case "addPotionEffect" -> {
+                            if (a != null && a.length >= 1 && a[0] instanceof org.bukkit.potion.PotionEffect pe) {
+                                activeEffects.add(pe);
+                            }
+                            yield true;
+                        }
+                        case "getActivePotionEffects" -> List.copyOf(activeEffects);
                         case "getInventory" -> inv;
                         case "getGameMode" -> GameMode.SURVIVAL;
                         case "getAllowFlight", "isFlying" -> false;
@@ -1290,7 +1488,6 @@ class BukkitPlatformRegressionTest {
                         case "getFoodLevel" -> 20;
                         case "getSaturation", "getExp", "getFallDistance" -> 0.0f;
                         case "getLevel", "getFireTicks" -> 0;
-                        case "getActivePotionEffects" -> List.of();
                         case "getAttribute" -> attr;
                         case "getScheduler" -> sched;
                         case "getScoreboard" -> playerBoards.get(uuid);
@@ -1347,7 +1544,12 @@ class BukkitPlatformRegressionTest {
                                     }
                             );
                         });
-                        case "teleportAsync" -> CompletableFuture.completedFuture(true);
+                        case "teleportAsync" -> {
+                            if (a != null && a.length >= 1 && a[0] instanceof Location l) {
+                                playerLoc.set(l.clone());
+                            }
+                            yield CompletableFuture.completedFuture(true);
+                        }
                         case "equals" -> p == a[0];
                         case "hashCode" -> uuid.hashCode();
                         default -> defaultPrimitive(m.getReturnType());

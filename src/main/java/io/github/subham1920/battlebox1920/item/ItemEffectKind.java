@@ -7,5 +7,6 @@ public enum ItemEffectKind {
     POTION_EFFECT,
     INSTANT_DAMAGE,
     INSTANT_HEAL,
-    CLEANSE_NEGATIVE
+    CLEANSE_NEGATIVE,
+    EXPLOSIVE_BLAST
 }

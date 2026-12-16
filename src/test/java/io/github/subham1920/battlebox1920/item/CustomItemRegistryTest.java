@@ -1,9 +1,13 @@
 package io.github.subham1920.battlebox1920.item;
 
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.block.BlockFace;
+import org.bukkit.util.Vector;
 import org.junit.jupiter.api.Test;
 
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -17,10 +21,11 @@ class CustomItemRegistryTest {
     void builtInSparksOrbsAndTimedOrbsHaveValidDefinitions() {
         CustomItemRegistry registry = new CustomItemRegistry();
 
-        // Sparks
+        // Sparks (8 total)
         for (String sparkId : new String[]{
                 "SPARK_SPEED", "SPARK_REGEN", "SPARK_INVISIBILITY",
-                "SPARK_HEAL", "SPARK_SLOWNESS", "SPARK_WEAKNESS", "SPARK_LEVITATION"
+                "SPARK_HEAL", "SPARK_SLOWNESS", "SPARK_WEAKNESS",
+                "SPARK_LEVITATION", "SPARK_ABSORPTION"
         }) {
             CustomItemDefinition def = registry.find(sparkId).orElse(null);
             assertNotNull(def, "Missing spark: " + sparkId);
@@ -31,11 +36,14 @@ class CustomItemRegistryTest {
         assertTrue(registry.find("SPARK_SLOWNESS").orElseThrow().offensiveLeftClick());
         assertTrue(registry.find("SPARK_LEVITATION").orElseThrow().offensiveLeftClick());
         assertFalse(registry.find("SPARK_SPEED").orElseThrow().offensiveLeftClick());
+        assertFalse(registry.find("SPARK_ABSORPTION").orElseThrow().offensiveLeftClick());
+        assertEquals("absorption", registry.find("spark_of_absorption").orElseThrow().effectKey());
 
-        // Orbs (plus friendly aliases)
+        // Instant Orbs (10 total, plus friendly aliases)
         for (String orbId : new String[]{
                 "ORB_SPEED", "ORB_HARMING", "ORB_HEALING", "ORB_REGEN",
-                "ORB_GLOWING", "ORB_CLEANSING", "ORB_HOVERING"
+                "ORB_GLOWING", "ORB_CLEANSING", "ORB_HOVERING",
+                "ORB_POISON", "ORB_BLINDNESS", "ORB_SLOWNESS"
         }) {
             CustomItemDefinition def = registry.find(orbId).orElse(null);
             assertNotNull(def, "Missing orb: " + orbId);
@@ -46,13 +54,19 @@ class CustomItemRegistryTest {
         }
         assertEquals("ORB_SPEED", registry.find("orb_of_speed").orElseThrow().id());
         assertEquals("ORB_HOVERING", registry.find("orb_of_levitation").orElseThrow().id());
+        assertEquals("ORB_HOVERING", registry.find("orb_of_hovering").orElseThrow().id());
         assertEquals("ORB_HARMING", registry.find("orb_of_harming").orElseThrow().id());
+        assertEquals("ORB_POISON", registry.find("orb_of_poison").orElseThrow().id());
+        assertEquals("ORB_BLINDNESS", registry.find("orb_of_blindness").orElseThrow().id());
+        assertEquals("ORB_SLOWNESS", registry.find("orb_of_slowness").orElseThrow().id());
         assertEquals(TargetFilter.ALLIES_ONLY, registry.find("ORB_SPEED").orElseThrow().targetFilter());
         assertEquals(TargetFilter.ALLIES_ONLY, registry.find("ORB_REGEN").orElseThrow().targetFilter());
         assertEquals(TargetFilter.ALLIES_ONLY, registry.find("ORB_CLEANSING").orElseThrow().targetFilter());
+        assertEquals(TargetFilter.ALL, registry.find("ORB_HOVERING").orElseThrow().targetFilter());
         assertEquals(TargetFilter.ENEMIES_ONLY, registry.find("ORB_GLOWING").orElseThrow().targetFilter());
+        assertEquals(TargetFilter.ENEMIES_ONLY, registry.find("ORB_POISON").orElseThrow().targetFilter());
 
-        // Timed Orbs
+        // Timed Orbs & Explosives (9 total)
         CustomItemDefinition timedHarming = registry.find("TIMED_ORB_HARMING").orElseThrow();
         assertEquals(CustomItemType.TIMED_ORB, timedHarming.type());
         assertEquals(44, timedHarming.fuseTicks());
@@ -64,11 +78,25 @@ class CustomItemRegistryTest {
         assertEquals(20, quickBlind.fuseTicks());
         assertEquals(60, quickBlind.durationTicks());
         assertEquals("blindness", quickBlind.effectKey());
+        assertEquals("QUICK_TIMED_ORB_BLINDNESS", registry.find("quick_blindness_orb").orElseThrow().id());
+
+        CustomItemDefinition timedBlind = registry.find("TIMED_ORB_BLINDNESS").orElseThrow();
+        assertEquals(CustomItemType.TIMED_ORB, timedBlind.type());
+        assertEquals(44, timedBlind.fuseTicks());
+        assertEquals(80, timedBlind.durationTicks());
+        assertEquals("blindness", timedBlind.effectKey());
+        assertEquals("TIMED_ORB_BLINDNESS", registry.find("timed_orb_of_blindness").orElseThrow().id());
 
         CustomItemDefinition timedPoison = registry.find("TIMED_ORB_POISON").orElseThrow();
         assertEquals(CustomItemType.TIMED_ORB, timedPoison.type());
         assertEquals(44, timedPoison.fuseTicks());
         assertEquals("poison", timedPoison.effectKey());
+
+        CustomItemDefinition timedHover = registry.find("TIMED_ORB_HOVERING").orElseThrow();
+        assertEquals(CustomItemType.TIMED_ORB, timedHover.type());
+        assertEquals(36, timedHover.fuseTicks());
+        assertEquals("levitation", timedHover.effectKey());
+        assertEquals(TargetFilter.ALL, timedHover.targetFilter());
 
         CustomItemDefinition timedHealing = registry.find("TIMED_ORB_HEALING").orElseThrow();
         assertEquals(CustomItemType.TIMED_ORB, timedHealing.type());
@@ -81,6 +109,46 @@ class CustomItemRegistryTest {
         assertEquals(44, timedRegen.fuseTicks());
         assertEquals("regeneration", timedRegen.effectKey());
         assertEquals(TargetFilter.ALLIES_ONLY, timedRegen.targetFilter());
+
+        CustomItemDefinition timedGlowing = registry.find("TIMED_ORB_GLOWING").orElseThrow();
+        assertEquals(CustomItemType.TIMED_ORB, timedGlowing.type());
+        assertEquals(30, timedGlowing.fuseTicks());
+        assertEquals("glowing", timedGlowing.effectKey());
+
+        CustomItemDefinition tntBomb = registry.find("TNT_BOMB").orElseThrow();
+        assertEquals(CustomItemType.TIMED_ORB, tntBomb.type());
+        assertEquals(Material.TNT, tntBomb.material());
+        assertEquals(ItemEffectKind.EXPLOSIVE_BLAST, tntBomb.effectKind());
+        assertEquals(7.0, tntBomb.directAmount());
+        assertEquals(4.0, tntBomb.radius());
+        assertEquals(36, tntBomb.fuseTicks());
+        assertEquals(TargetFilter.ENEMIES_ONLY, tntBomb.targetFilter());
+        assertEquals("TNT_BOMB", registry.find("throwable_tnt").orElseThrow().id());
+    }
+
+    @Test
+    void everyBuiltInCustomItemUsesADistinctVanillaMaterial() {
+        CustomItemRegistry registry = new CustomItemRegistry();
+        Set<Material> seen = new HashSet<>();
+        for (CustomItemDefinition def : registry.all()) {
+            assertTrue(seen.add(def.material()),
+                    () -> "Duplicate vanilla Material " + def.material() + " shared with " + def.id());
+        }
+        assertEquals(27, seen.size());
+    }
+
+    @Test
+    void explosiveKnockbackPushesOutwardFromEpicenterAndHandlesZeroDistance() {
+        Location center = new Location(null, 10.0, 64.0, 10.0);
+        Vector pushEast = ItemEffectExecutor.computeKnockbackVector(center, new Location(null, 13.0, 64.0, 10.0));
+        assertTrue(pushEast.getX() > 0.8);
+        assertEquals(0.0, pushEast.getZ(), 1e-6);
+        assertEquals(0.45, pushEast.getY(), 1e-6);
+
+        Vector sameSpot = ItemEffectExecutor.computeKnockbackVector(center, new Location(null, 10.0, 66.0, 10.0));
+        assertEquals(0.0, sameSpot.getX(), 1e-6);
+        assertEquals(0.0, sameSpot.getZ(), 1e-6);
+        assertEquals(0.45, sameSpot.getY(), 1e-6);
     }
 
     @Test

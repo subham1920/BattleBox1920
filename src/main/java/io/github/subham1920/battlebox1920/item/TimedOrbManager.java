@@ -85,6 +85,9 @@ public final class TimedOrbManager {
                 display.setGlowColorOverride(def.particleColor());
                 display.setPersistent(false);
             });
+            if (def.effectKind() == ItemEffectKind.EXPLOSIVE_BLAST) {
+                world.playSound(anchor, Sound.ENTITY_TNT_PRIMED, 1.0f, 1.1f);
+            }
 
             ActiveTimedOrb entry = new ActiveTimedOrb(key, anchor, marker);
             activeByArena.computeIfAbsent(key, ignored -> ConcurrentHashMap.newKeySet()).add(entry);
@@ -217,6 +220,9 @@ public final class TimedOrbManager {
         }
         float pitch = (float) (0.85 + (progress * 1.15));
         world.playSound(center, Sound.BLOCK_NOTE_BLOCK_HAT, 0.85f, pitch);
+        if (def.effectKind() == ItemEffectKind.EXPLOSIVE_BLAST) {
+            world.spawnParticle(Particle.SMOKE, center.getX(), center.getY() + 0.65, center.getZ(), 4, 0.1, 0.12, 0.1, 0.02);
+        }
 
         double currentRadius = Math.max(0.4, def.radius() * progress);
         Particle.DustOptions dust = new Particle.DustOptions(def.particleColor(), 1.0f);
