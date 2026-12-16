@@ -1,0 +1,36 @@
+name: Feature Suggestion
+description: Suggest a new kit, MCCI item, arena tool, or UX improvement for BattleBox1920.
+title: "[Suggestion]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have an idea to make **BattleBox1920** even better? Share it below!
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Kits & Custom Items
+        - Match Gameplay & Scoring
+        - Arena Setup & World Import
+        - GUIs, Scoreboard & Tablist
+        - Developer API & Placeholders
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: What would you like to add or improve?
+      description: Clear, concise overview of your idea.
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: How should it work?
+      description: Describe player/admin workflow, config options, or examples.
+    validations:
+      required: true

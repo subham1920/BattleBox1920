@@ -35,7 +35,7 @@ jobs:
       - name: Resolve release version
         id: ver
         run: |
-          RAW="${{ github.event.release.tag_name || github.event.inputs.version || '' }}"
+          RAW="${{ github.event.release.tag_name || github.event.inputs.version || '1.1.0' }}"
           CLEAN="${RAW#v}"
           echo "version=${CLEAN}" >> "$GITHUB_OUTPUT"
 
@@ -69,7 +69,7 @@ jobs:
       - name: Publish to PaperMC Hangar
         env:
           HANGAR_API_TOKEN: ${{ secrets.HANGAR_API_TOKEN }}
-          RELEASE_TAG: ${{ steps.ver.outputs.version || '0.1.0-SNAPSHOT' }}
+          RELEASE_TAG: ${{ steps.ver.outputs.version || '1.1.0' }}
         run: |
           python3 - <<'PY'
           import glob, json, os, subprocess, tempfile
@@ -83,14 +83,15 @@ jobs:
           if not jars:
               raise SystemExit("No built JAR found in build/libs/")
           jar_path = jars[0]
-          raw_ver = os.environ.get("RELEASE_TAG", "").lstrip("v").strip() or "0.1.0-SNAPSHOT"
+          raw_ver = os.environ.get("RELEASE_TAG", "").lstrip("v").strip() or "1.1.0"
+          user_agent = f"subham1920/BattleBox1920/{raw_ver}"
 
           with open("CHANGELOG.md", "r", encoding="utf-8") as f:
               changelog = f.read()
 
           auth = json.loads(subprocess.check_output([
               "curl", "-fsS", "-X", "POST",
-              "-H", "User-Agent: subham1920/BattleBox1920/1.0.0",
+              "-H", f"User-Agent: {user_agent}",
               f"https://hangar.papermc.io/api/v1/authenticate?apiKey={api_key}"
           ], text=True))
           jwt = auth["token"]
@@ -110,7 +111,7 @@ jobs:
               subprocess.run([
                   "curl", "-fsS", "-X", "POST",
                   "-H", f"Authorization: HangarAuth {jwt}",
-                  "-H", "User-Agent: subham1920/BattleBox1920/1.0.0",
+                  "-H", f"User-Agent: {user_agent}",
                   "-F", f"versionUpload=<{tmp_path};type=application/json",
                   "-F", f"files=@{jar_path};type=application/java-archive",
                   "https://hangar.papermc.io/api/v1/projects/Subham1920/BattleBox1920/upload"

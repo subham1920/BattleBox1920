@@ -2,6 +2,10 @@
 
 Thank you for helping improve **BattleBox1920**!
 
+## Reporting Bugs & Suggesting Features
+- Found a bug, console error, or gameplay issue? Open a **[Bug Report](https://github.com/subham1920/BattleBox1920/issues/new?template=bug_report.yml)**.
+- Have an idea for a new kit, MCCI item, setup tool, or UX enhancement? Submit a **[Feature Suggestion](https://github.com/subham1920/BattleBox1920/issues/new?template=feature_suggestion.yml)**.
+
 ## Development Prerequisites
 - **Java 25** (Temurin / OpenJDK 25)
 - **Git**

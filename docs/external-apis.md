@@ -22,7 +22,7 @@ Bundled with Paper API (`net.kyori.adventure.*`):
 
 ## 4. bStats (`org.bstats:bstats-bukkit:3.2.1`)
 - Shaded via `com.gradleup.shadow` and relocated to `io.github.subham1920.battlebox1920.libs.bstats`.
-- Managed by `MetricsManager` behind `bstats-enabled: true` and `MetricsManager.BSTATS_PLUGIN_ID > 0` (`0` placeholder until registered on bstats.org).
+- Managed by `MetricsManager` behind `bstats-enabled: true` (`MetricsManager.BSTATS_PLUGIN_ID = 35914`).
 - Custom `SimplePie` charts: `server_mode`, `game_mode`, `storage_type`, `arena_reset_strategy`, `folia_detected`.
 
 ## 5. Runtime-Loaded Storage Libraries (`BattleBox1920Loader`)
@@ -42,8 +42,8 @@ Used by `ArenaSettingsDialog` for native client settings forms without chat prom
 
 ## 7. Paper Brigadier Commands (`LifecycleEvents.COMMANDS`)
 - `BattleBoxCommand` registers `/bb` (alias `/battlebox`) in `onEnable()` via `getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, ...)`.
-- Player subcommands: `/bb join [arenaId]`, `/bb leave`, `/bb kit`, `/bb stats [player]`, `/bb top [points|kills|wins|round_wins|wool]`.
-- Admin subcommands (`battlebox1920.admin`): `/bb setup`, `/bb forcestart`, `/bb giveitem`, `/bb reload`.
+- Player subcommands: `/bb help [player|admin|setup|all]`, `/bb play [4v4|4x4]` (`/bb gui`), `/bb list` (`/bb arenas`), `/bb join [arenaId|random [4v4|4x4]]`, `/bb leave`, `/bb rejoin`, `/bb kit`, `/bb stats [player]`, `/bb top [points|kills|wins|round_wins|wool]`.
+- Admin subcommands (`battlebox1920.admin`): `/bb setup [arenaId|save|exit]`, `/bb import <worldFolder|archive.zip> [arenaId]`, `/bb edit <arenaId>`, `/bb enable <arenaId>`, `/bb disable <arenaId>`, `/bb stop <arenaId>`, `/bb forcestart [arenaId]`, `/bb giveitem <itemId> [amount]`, `/bb reload`.
 
 ## 8. Paper ItemMeta, PDC & RegistryAccess (26.1–26.3 Compatibility)
 - Custom items and locked armor use `ItemMeta` (`setUnbreakable`, `setEnchantmentGlintOverride`, `LeatherArmorMeta`) and `PersistentDataContainer` keys rather than `DataComponentTypes` for cross-version binary compatibility across `26.1`–`26.3`.

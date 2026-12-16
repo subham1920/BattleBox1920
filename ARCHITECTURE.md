@@ -12,16 +12,17 @@ This document is the binding engineering contract for all contributors and futur
 - `core` — Plugin lifecycle support, `PlatformSupport`, `FoliaScheduler`, service registry, and common utilities.
 - `config` — Immutable typed configuration records (`BattleBoxConfig`), enums, and YAML validation (`ConfigLoader`).
 - `arena` — Arena definitions, region bounds, center capture zones, spawn points, and `ArenaResetStrategy` implementations (`IN_PLACE`, `SLIME`).
-- `game` — Match orchestration, round-robin (`ROUND_ROBIN_4X4`) and standalone (`STANDALONE_4V4`) state machines, round timer, sudden-death/overtime, and scoring.
-- `kit` — `KitProvider` contracts, built-in and configurable kits, kit selection phase state, and round-reset inventory application.
-- `item` — Vanilla-only custom ability items replicating MCC Island Battle Box mechanics:
-  - **Sparks** (instant/short-fuse utility projectiles and area bursts)
-  - **Orbs** (throwable instant effect orbs such as Healing, Damage, Speed, Jump, Weakening)
-  - **Timed Orbs** (delayed-detonation/persistent-zone orbs with vanilla particle + sound telegraphs)
+- `game` — Match orchestration, round-robin (`ROUND_ROBIN_4X4`) and standalone (`STANDALONE_4V4`) state machines, round timer, sudden-death/tie-break evaluation, armor visibility hiding, adventure-flight spectators, rejoin window & `PendingSnapshotStore` restoration, and scoring.
+- `kit` — `KitProvider` contracts, built-in and configurable kits (`kits.yml`), kit selection phase state, and round-reset slot-0 sword + off-hand block inventory application.
+- `item` — Vanilla-only custom ability items replicating MCC Island Battle Box mechanics across 27 distinct vanilla `Material`s:
+  - **Sparks** (instant right-click self buffs & left-click offensive debuffs including Absorption & Invisibility)
+  - **Orbs** (throwable instant splash orbs: Hovering, Poison, Blindness, Slowness, Harming, Healing, Regen, Glowing, Cleansing)
+  - **Timed Orbs & Explosives** (delayed-detonation zones and non-griefing `EXPLOSIVE_BLAST` Throwable TNT with vanilla particle + sound telegraphs)
 - `storage` — Async-only `StatsRepository` interface, HikariCP pool lifecycle (loaded via `BattleBox1920Loader`), and SQL dialects (`SQLITE`, `MYSQL`, `MARIADB`, `POSTGRESQL`).
-- `command` — Modern Paper Brigadier commands (`Commands` / `LifecycleEvents.COMMANDS`) for player queue/leave/stats and admin arena setup/control.
-- `ui` — Adventure/MiniMessage scoreboards, boss bars, action bars, titles, and kit selection inventories.
-- `integration` — Optional soft-dependency hooks (PlaceholderAPI, AdvancedSlimePaper/Purpur, bStats).
+- `command` — Modern Paper Brigadier commands (`Commands` / `LifecycleEvents.COMMANDS`) for player queue/leave/stats/help and admin arena setup/import/control.
+- `setup` — Interactive Chest GUIs (`setup.gui`), Paper Native `Dialog` forms, live particle previews, and PDC hotbar tools.
+- `ui` — Adventure/MiniMessage scoreboards, boss bars, action bars, titles, `tab.yml` nametag visibility/sorting, `[BattleBox]` lobby signs, stats/selector GUIs, and kit/team menus.
+- `integration` — Optional soft-dependency hooks (PlaceholderAPI, AdvancedSlimePaper/Purpur, bStats `35914`, Modrinth `UpdateChecker`).
 - `api` — Public events, read-only snapshots, and extension interfaces (`ArenaResetStrategy`, `StatsRepository`, `KitProvider`).
 
 ## 3. Hard Engineering Rules

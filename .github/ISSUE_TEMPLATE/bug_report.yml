@@ -1,0 +1,62 @@
+name: Bug Report
+description: Report a bug, console error, or unexpected match behavior in BattleBox1920.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue in **BattleBox1920**!
+        Please include your server software, plugin version, and any console errors so we can fix it quickly.
+  - type: input
+    id: plugin_version
+    attributes:
+      label: BattleBox1920 Version
+      description: Output of `/version BattleBox1920` (e.g. `1.1.0`).
+      placeholder: "1.1.0"
+    validations:
+      required: true
+  - type: input
+    id: server_version
+    attributes:
+      label: Server Software & Minecraft Version
+      description: e.g. `Paper 26.3`, `Purpur 26.2`, `Folia 26.1.1`.
+      placeholder: "Paper 26.3"
+    validations:
+      required: true
+  - type: dropdown
+    id: server_mode
+    attributes:
+      label: Operating & Arena Mode
+      options:
+        - MULTI_ARENA (STANDALONE_4V4)
+        - MULTI_ARENA (ROUND_ROBIN_4X4)
+        - DEDICATED (STANDALONE_4V4)
+        - DEDICATED (ROUND_ROBIN_4X4)
+        - Setup / World Import / Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: Describe the exact steps that trigger the issue.
+      placeholder: |
+        1. Enter arena...
+        2. Use item / disconnect / click GUI...
+        3. Observe...
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected vs Actual Behavior
+      description: What did you expect to happen, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Console Stacktrace / Logs (Optional)
+      description: Paste any warnings or stack traces from `logs/latest.log`.
+      render: text

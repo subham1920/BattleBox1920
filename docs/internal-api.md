@@ -31,7 +31,10 @@ world: world
 whole-world: false # true when imported or configured as a whole-world arena (arena-bounds optional)
 enabled: true
 game-mode: ROUND_ROBIN_4X4 # or STANDALONE_4V4
+team-pair: RED_VS_BLUE     # STANDALONE_4V4 team pair: RED_VS_BLUE or LIME_VS_YELLOW
 center-material: CONCRETE  # or WOOL
+rounds: 3                  # Per-arena round override (standalone defaults to 1; 4x4 defaults to 3)
+min-players: 2             # Minimum players required to start countdown (overridable per arena)
 round-duration-seconds: 60
 kit-selection-seconds: 15
 lobby-spawn: { x: 0.5, y: 65.0, z: 0.5, yaw: 0.0, pitch: 0.0 }
@@ -86,16 +89,17 @@ public interface StatsRepository {
 - Callers needing to apply loaded stats to players/entities must hop back via `FoliaScheduler#runForEntity` or `runGlobal`.
 
 ## 3. Custom Items (`io.github.subham1920.battlebox1920.item`)
-- `CustomItemDefinition`: Immutable definition covering `CustomItemType` (`SPARK`, `ORB`, `TIMED_ORB`), `ItemEffectKind` (`POTION_EFFECT`, `INSTANT_DAMAGE`, `INSTANT_HEAL`, `CLEANSE_NEGATIVE`), `TargetFilter` (`ALL`, `ALLIES_ONLY`, `ENEMIES_ONLY`), `radius`, `fuseTicks`, and `particleColor`.
-- `CustomItemRegistry` & `CustomItemFactory`: PDC-tagged `ItemStack` and `Snowball` creation/identification using `ItemMeta` + `PersistentDataContainer` (avoiding version-fragile `DataComponentTypes`).
-- `TimedOrbManager`: Tracks active timed orbs per arena ID on `FoliaScheduler#runAtLocationTimer`, rendering expanding dust rings + escalating note pitches and guaranteeing clean marker removal on `cancelAllForArena(arenaId)` / `cancelAll()`.
-- `CombatContext`: Decouples `ALLIES_ONLY` / `ENEMIES_ONLY` filtering from the match engine.
+- `CustomItemDefinition`: Immutable definition covering `CustomItemType` (`SPARK`, `ORB`, `TIMED_ORB`), `ItemEffectKind` (`POTION_EFFECT`, `INSTANT_DAMAGE`, `INSTANT_HEAL`, `CLEANSE_NEGATIVE`, `EXPLOSIVE_BLAST`), `TargetFilter` (`ALL`, `ALLIES_ONLY`, `ENEMIES_ONLY`), `radius`, `fuseTicks`, and `particleColor`.
+- `CustomItemRegistry` & `CustomItemFactory`: Registers all 27 built-in MCC Island Battle Box items using distinct vanilla `Material`s (`createItem` and `Snowball#setItem` projectiles) and `ItemMeta` + `PersistentDataContainer` keys (avoiding version-fragile `DataComponentTypes`).
+- `TimedOrbManager`: Tracks active timed orbs and throwable TNT (`TNT_BOMB`) per arena ID on `FoliaScheduler#runAtLocationTimer`, rendering expanding dust rings + escalating note pitches (and `ENTITY_TNT_PRIMED` / smoke cues for `EXPLOSIVE_BLAST`) and guaranteeing clean marker removal on `cancelAllForArena(arenaId)` / `cancelAll()`.
+- `ItemEffectExecutor`: Applies potion/heal/cleanse/damage effects and non-griefing `EXPLOSIVE_BLAST` knockback away from the detonation epicenter using valid Paper `DamageSource` direct/causing entities.
+- `CombatContext`: Decouples `ALLIES_ONLY` / `ENEMIES_ONLY` filtering and damage attribution from the match engine.
 
 ## 4. Kit System (`io.github.subham1920.battlebox1920.kit`)
-- `KitManager` & `KitRepository`: Loads `kits.yml` (`base-loadout` + custom/default kits: `healer`, `sharpshooter`, `gadgeteer`, `flanker`, `scrapper`) and validates custom item references against `CustomItemRegistry`.
+- `KitManager` & `KitRepository`: Loads `kits.yml` (`base-loadout` + 6 default MCCI kits: `tank`, `sharpshooter`, `scrapper`, `flanker`, `healer`, `gadgeteer`) and validates custom item references against `CustomItemRegistry`.
 - `KitSelectionTracker`: Thread-safe per-team tracker enforcing 1-player-per-kit-per-team exclusivity (`selectKit`, `assignDefaultUnclaimedKit`).
-- `KitSelectorGui`: Custom `InventoryHolder` GUI displaying real-time availability and refreshing open teammate menus on selection.
-- `KitLoadoutApplier`: Equips PDC-locked team leather armor, base melee weapon, center-breaking tool matched to `CenterMaterialType` (`IRON_PICKAXE` Efficiency II for `CONCRETE`, `SHEARS` Efficiency II for `WOOL`), `64x` team center blocks, and kit items.
+- `KitSelectorGui`: Custom `InventoryHolder` GUI displaying real-time availability and refreshing open teammate menus on their owning entity thread.
+- `KitLoadoutApplier`: Equips PDC-locked team leather armor, places melee swords cleanly in hotbar slot `0` (held active slot `0`), places the center-breaking tool matched to `CenterMaterialType` (`IRON_PICKAXE` Efficiency II for `CONCRETE`, `SHEARS` Efficiency II for `WOOL`) in slot `1`, places `64x` team center blocks in the **Off-Hand**, and populates kit utility items across remaining slots.
 
 ### `kits.yml` Schema
 ```yaml
@@ -123,7 +127,7 @@ kits:
 - `CenterCaptureTracker`: Tracks 3×3 center block ownership (`checkFullCapture()` triggers instant round win; `resolveTimeoutWinner()` resolves strict majority or draw).
 - `ScoreCalculator`: Computes kill points (`points-per-kill`) and team-split round bonuses (`points-round-win-split / teamSize`, `points-round-draw-split / teamSize`).
 - `TeamRoster`: Balances players across `RED`/`BLUE` (`STANDALONE_4V4`) or `RED`/`BLUE`/`LIME`/`YELLOW` (`ROUND_ROBIN_4X4`).
-- `RejoinRegistry` & `RejoinSession`: Holds time-bounded (`rejoin.grace-seconds`) disconnect tokens preserving team slot, kit selection, and match points across unexpected disconnects during `KIT_SELECTION`, `ACTIVE`, and `ROUND_END` (while awarding 10s-window combat-log elimination credit if disconnected alive during `ACTIVE`, and spawning returning `ACTIVE` players as Adventure-Flight spectators until the next round). Explicit `/bb leave` immediately invalidates rejoin tokens; `PendingSnapshotStore` retains `MULTI_ARENA` snapshots for players who reconnect after grace expiry or match end.
+- `RejoinRegistry` & `RejoinSession`: Holds time-bounded (`rejoin.grace-seconds`) disconnect tokens preserving team slot, kit selection, and match points while `BattleBoxMatch#isRejoinWindowOpen()` is true (`KIT_SELECTION`, `ACTIVE`, non-final `ROUND_END`, and inter-round `RESETTING`). Once the final round ends (`currentRound >= totalRounds`), `MATCH_END` begins, or post-match `RESETTING` starts, `rejoinRegistry.clearArena(...)` clears pending tokens, disconnects immediately preserve `MULTI_ARENA` snapshots, and `MatchManager` restores `PendingSnapshotStore` entries instead of re-entering a finished arena. Explicit `/bb leave` immediately invalidates rejoin tokens.
 - `SpectatorManager`: Implements Adventure-Flight Spectators (`GameMode.ADVENTURE`, `allowFlight=true`, `collidable=false`, `invulnerable=true`, per-player visibility hiding via `hidePlayer`) so `SPECTATE_PLAYER` Compass and `LEAVE_MATCH` Bed hotbar items work cleanly on 26.1+ vanilla clients.
 - `BattleBoxMatch` & `MatchManager`: Manages match lifecycles, `MULTI_ARENA` snapshot restore vs. `DEDICATED` continuous cycles, 1-life spectator elimination, gate sealing/clearing, safe admin abort (`abortMatch`), and `CombatContext` team/arena/spectator queries.
 - `MatchHudManager`, `MatchSidebarRenderer`, & `MatchTabManager`: Adventure `BossBar` (with dynamic leading-team color + `7/9` & `8/9` capture tension cues), `Title` cues, `scoreboard.yml`-driven Paper sidebars / Folia `ActionBar`, `tab.yml`-driven Tab header/footer/list names/team nametag sorting (`01_red`..`99_spec`), and `UiPlaceholderResolver` + optional PlaceholderAPI parsing.

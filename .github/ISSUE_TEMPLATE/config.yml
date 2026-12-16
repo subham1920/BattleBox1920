@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: BattleBox1920 Documentation & Commands
+    url: https://github.com/subham1920/BattleBox1920#readme
+    about: Full installation guide, setup tools, configuration files, and commands.
+  - name: PaperMC Hangar Page
+    url: https://hangar.papermc.io/Subham1920/BattleBox1920
+    about: Official Hangar plugin listing and release downloads.
+  - name: Modrinth Project Page
+    url: https://modrinth.com/plugin/battlebox1920
+    about: Modrinth releases and gallery.
