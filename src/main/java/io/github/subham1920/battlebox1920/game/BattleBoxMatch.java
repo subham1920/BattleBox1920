@@ -176,6 +176,14 @@ public final class BattleBoxMatch {
         return platform.isSpectating(playerId);
     }
 
+    public void syncBlindnessNametags(@NotNull UUID playerId, boolean blinded) {
+        platform.syncBlindnessNametags(playerId, blinded);
+    }
+
+    public void syncArmorVisibility(@NotNull UUID playerId) {
+        platform.syncArmorVisibility(playerId);
+    }
+
     public @NotNull ArenaDefinition arena() {
         return arena;
     }
@@ -197,8 +205,12 @@ public final class BattleBoxMatch {
     }
 
     public int maxPlayers() {
-        return TeamColor.requiredTeams(arena.gameMode()).size()
+        return arena.requiredTeams().size()
                 * Math.max(1, configSupplier.get().rules().teamSize());
+    }
+
+    public int minPlayersToStart() {
+        return resolveMinPlayers(arena, configSupplier.get());
     }
 
     public int maxTeamSize() {
@@ -238,7 +250,7 @@ public final class BattleBoxMatch {
         TeamRoster.LobbyTeamResult result = roster.selectLobbyTeam(
                 playerId,
                 team,
-                arena.gameMode(),
+                arena.requiredTeams(),
                 maxTeamSize()
         );
         if (result == TeamRoster.LobbyTeamResult.JOINED) {
@@ -343,7 +355,7 @@ public final class BattleBoxMatch {
                 Placeholder.unparsed("max", String.valueOf(maxPlayers())));
 
         startTickerIfNeeded();
-        if (state == MatchState.WAITING && playerStates.size() >= 2) {
+        if (state == MatchState.WAITING && playerStates.size() >= minPlayersToStart()) {
             state = MatchState.STARTING;
             secondsLeft = LOBBY_COUNTDOWN_SECONDS;
             totalPhaseSeconds = LOBBY_COUNTDOWN_SECONDS;
@@ -408,7 +420,7 @@ public final class BattleBoxMatch {
                 return;
             }
 
-            if (state == MatchState.STARTING && playerStates.size() < 2) {
+            if (state == MatchState.STARTING && playerStates.size() < minPlayersToStart()) {
                 state = MatchState.WAITING;
                 secondsLeft = 0;
                 totalPhaseSeconds = 0;
@@ -853,10 +865,11 @@ public final class BattleBoxMatch {
         this.totalRounds = resolveRoundCount(arena, config);
         this.currentRound = 0;
 
-        roster.assignFinalTeams(arena.gameMode(), config.rules().teamSize());
+        List<TeamColor> allowedTeams = arena.requiredTeams();
+        roster.assignFinalTeams(allowedTeams, config.rules().teamSize());
         this.startedWithMultipleTeams = roster.activeTeams().size() >= 2;
         for (MatchPlayerState mp : playerStates.values()) {
-            TeamColor assigned = roster.teamOf(mp.uuid()).orElse(TeamColor.RED);
+            TeamColor assigned = roster.teamOf(mp.uuid()).orElse(allowedTeams.getFirst());
             mp.setTeam(assigned);
             mp.resetMatchCounters();
         }
@@ -1108,7 +1121,7 @@ public final class BattleBoxMatch {
                     MatchPlatform.TitleCue.ROUND_WIN
             );
             broadcastKey("match.round-win-chat",
-                    Placeholder.parsed("team_color", colorTag),
+                    Placeholder.styling("team_color", winningTeam.textColor()),
                     Placeholder.unparsed("team", winningTeam.displayName()),
                     Placeholder.unparsed("round", String.valueOf(currentRound)));
         } else {
@@ -1175,7 +1188,7 @@ public final class BattleBoxMatch {
             );
             broadcastKey("match.match-results-header");
             broadcastKey("match.match-results-winner",
-                    Placeholder.parsed("team_color", colorTag),
+                    Placeholder.styling("team_color", winningTeam.textColor()),
                     Placeholder.unparsed("team", winningTeam.displayName()),
                     Placeholder.unparsed("points", String.valueOf(teamScores.getOrDefault(winningTeam, 0))));
         } else {
@@ -1286,7 +1299,7 @@ public final class BattleBoxMatch {
             platform.clearHud();
             currentRound = 0;
             startedWithMultipleTeams = false;
-            if (playerStates.size() >= 2) {
+            if (playerStates.size() >= minPlayersToStart()) {
                 state = MatchState.STARTING;
                 secondsLeft = LOBBY_COUNTDOWN_SECONDS;
                 totalPhaseSeconds = LOBBY_COUNTDOWN_SECONDS;
@@ -1407,22 +1420,20 @@ public final class BattleBoxMatch {
         }
         ScoreCalculator calculator = new ScoreCalculator(configSupplier.get().rules());
         MatchPlayerState killerState = attributedKiller != null ? playerStates.get(attributedKiller) : null;
-        String victimColor = "<color:" + victimState.team().textColor().asHexString() + ">";
         if (killerState != null && killerState.team() != null && killerState.team() != victimState.team()) {
             int killPts = calculator.killPoints(1);
             killerState.addKill(killPts);
             addTeamScore(killerState.team(), killPts);
-            String killerColor = "<color:" + killerState.team().textColor().asHexString() + ">";
             broadcastKey("match.elimination-killed",
-                    Placeholder.parsed("victim_color", victimColor),
+                    Placeholder.styling("victim_color", victimState.team().textColor()),
                     Placeholder.unparsed("victim", victimName),
-                    Placeholder.parsed("killer_color", killerColor),
+                    Placeholder.styling("killer_color", killerState.team().textColor()),
                     Placeholder.unparsed("killer", killerState.name()),
                     Placeholder.unparsed("points", String.valueOf(killPts)));
             platform.notifyKillerElimination(killerState.uuid(), victimName, killPts);
         } else {
             broadcastKey("match.elimination-generic",
-                    Placeholder.parsed("victim_color", victimColor),
+                    Placeholder.styling("victim_color", victimState.team().textColor()),
                     Placeholder.unparsed("victim", victimName));
         }
     }
@@ -1524,7 +1535,10 @@ public final class BattleBoxMatch {
         return tied ? null : best;
     }
 
-    private static int resolveRoundCount(@NotNull ArenaDefinition arena, @NotNull BattleBoxConfig config) {
+    public static int resolveRoundCount(@NotNull ArenaDefinition arena, @NotNull BattleBoxConfig config) {
+        if (arena.rounds() > 0) {
+            return arena.rounds();
+        }
         int configured = Math.max(1, config.rules().rounds());
         if (arena.gameMode() == GameModeType.STANDALONE_4V4
                 && config.gameMode() == GameModeType.ROUND_ROBIN_4X4
@@ -1532,6 +1546,12 @@ public final class BattleBoxMatch {
             return 1;
         }
         return configured;
+    }
+
+    public static int resolveMinPlayers(@NotNull ArenaDefinition arena, @NotNull BattleBoxConfig config) {
+        int raw = arena.minPlayers() > 0 ? arena.minPlayers() : config.rules().minPlayers();
+        int maxPlayers = Math.max(1, arena.requiredTeams().size() * Math.max(1, config.rules().teamSize()));
+        return Math.clamp(raw, 1, maxPlayers);
     }
 
     private static <T> @NotNull CompletableFuture<T> watch(

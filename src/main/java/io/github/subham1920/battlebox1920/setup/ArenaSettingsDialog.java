@@ -3,12 +3,14 @@ package io.github.subham1920.battlebox1920.setup;
 import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
 import io.github.subham1920.battlebox1920.arena.ArenaManager;
 import io.github.subham1920.battlebox1920.arena.ArenaRepository;
+import io.github.subham1920.battlebox1920.arena.ArenaTeamPair;
 import io.github.subham1920.battlebox1920.arena.SpawnProtectionChecker;
 import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
 import io.github.subham1920.battlebox1920.config.CenterMaterialType;
 import io.github.subham1920.battlebox1920.config.GameModeType;
 import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
+import io.github.subham1920.battlebox1920.game.BattleBoxMatch;
 import io.github.subham1920.battlebox1920.setup.gui.ArenaChecklistGui;
 import io.papermc.paper.dialog.Dialog;
 import io.papermc.paper.registry.data.dialog.ActionButton;
@@ -39,7 +41,10 @@ public final class ArenaSettingsDialog {
     private static final String KEY_ID = "arena_id";
     private static final String KEY_DISPLAY_NAME = "display_name";
     private static final String KEY_GAME_MODE = "game_mode";
+    private static final String KEY_TEAM_PAIR = "team_pair";
     private static final String KEY_CENTER_MATERIAL = "center_material";
+    private static final String KEY_ROUNDS = "rounds";
+    private static final String KEY_MIN_PLAYERS = "min_players";
     private static final String KEY_ROUND_DURATION = "round_duration";
     private static final String KEY_KIT_SELECTION = "kit_selection";
     private static final String KEY_ENABLED = "enabled";
@@ -59,7 +64,10 @@ public final class ArenaSettingsDialog {
                 true,
                 null,
                 defaults.gameMode(),
+                ArenaTeamPair.RED_VS_BLUE,
                 defaults.rules().defaultCenterMaterial(),
+                0,
+                Math.clamp(defaults.rules().minPlayers(), 1, 16),
                 defaults.rules().roundDurationSeconds(),
                 defaults.rules().kitSelectionSeconds(),
                 false,
@@ -77,11 +85,15 @@ public final class ArenaSettingsDialog {
                     }
                     String displayName = nonBlankOr(response.getText(KEY_DISPLAY_NAME), id);
                     GameModeType mode = parseOption(response.getText(KEY_GAME_MODE), GameModeType.class, defaults.gameMode());
+                    ArenaTeamPair teamPair = parseOption(response.getText(KEY_TEAM_PAIR), ArenaTeamPair.class, ArenaTeamPair.RED_VS_BLUE);
                     CenterMaterialType center = parseOption(
                             response.getText(KEY_CENTER_MATERIAL),
                             CenterMaterialType.class,
                             defaults.rules().defaultCenterMaterial()
                     );
+                    int rounds = roundRange(response.getFloat(KEY_ROUNDS), 0, 0, 20);
+                    int maxCap = Math.max(1, teamPair.teamsFor(mode).size() * Math.max(1, defaults.rules().teamSize()));
+                    int minPlayers = roundRange(response.getFloat(KEY_MIN_PLAYERS), defaults.rules().minPlayers(), 1, maxCap);
                     int roundDur = roundRange(response.getFloat(KEY_ROUND_DURATION), defaults.rules().roundDurationSeconds(), 30, 180);
                     int kitDur = roundRange(response.getFloat(KEY_KIT_SELECTION), defaults.rules().kitSelectionSeconds(), 5, 30);
 
@@ -90,9 +102,13 @@ public final class ArenaSettingsDialog {
                             displayName,
                             viewer.getWorld().getName(),
                             mode,
+                            teamPair,
                             center,
+                            rounds,
+                            minPlayers,
                             roundDur,
                             kitDur,
+                            false,
                             false
                     );
 
@@ -124,22 +140,33 @@ public final class ArenaSettingsDialog {
     ) {
         Objects.requireNonNull(player, "player");
         Objects.requireNonNull(arena, "arena");
+        BattleBoxConfig config = configSupplier.get();
+        int initialRounds = BattleBoxMatch.resolveRoundCount(arena, config);
+        int initialMinPlayers = BattleBoxMatch.resolveMinPlayers(arena, config);
         Dialog dialog = buildDialog(
                 false,
                 arena,
                 arena.gameMode(),
+                arena.teamPair(),
                 arena.centerMaterial(),
+                initialRounds,
+                initialMinPlayers,
                 arena.roundDurationSeconds(),
                 arena.kitSelectionSeconds(),
                 arena.enabled(),
                 (response, viewer) -> {
+                    BattleBoxConfig latestConfig = configSupplier.get();
                     String displayName = nonBlankOr(response.getText(KEY_DISPLAY_NAME), arena.displayName());
                     GameModeType mode = parseOption(response.getText(KEY_GAME_MODE), GameModeType.class, arena.gameMode());
+                    ArenaTeamPair teamPair = parseOption(response.getText(KEY_TEAM_PAIR), ArenaTeamPair.class, arena.teamPair());
                     CenterMaterialType center = parseOption(
                             response.getText(KEY_CENTER_MATERIAL),
                             CenterMaterialType.class,
                             arena.centerMaterial()
                     );
+                    int rounds = roundRange(response.getFloat(KEY_ROUNDS), initialRounds, 1, 20);
+                    int maxCap = Math.max(1, teamPair.teamsFor(mode).size() * Math.max(1, latestConfig.rules().teamSize()));
+                    int minPlayers = roundRange(response.getFloat(KEY_MIN_PLAYERS), initialMinPlayers, 1, maxCap);
                     int roundDur = roundRange(response.getFloat(KEY_ROUND_DURATION), arena.roundDurationSeconds(), 30, 180);
                     int kitDur = roundRange(response.getFloat(KEY_KIT_SELECTION), arena.kitSelectionSeconds(), 5, 30);
                     boolean requestedEnabled = Boolean.TRUE.equals(response.getBoolean(KEY_ENABLED));
@@ -152,7 +179,10 @@ public final class ArenaSettingsDialog {
                     ArenaDefinition updated = current.withSettings(
                             displayName,
                             mode,
+                            teamPair,
                             center,
+                            rounds,
+                            minPlayers,
                             roundDur,
                             kitDur,
                             requestedEnabled
@@ -191,7 +221,10 @@ public final class ArenaSettingsDialog {
             boolean creating,
             @Nullable ArenaDefinition existing,
             @NotNull GameModeType gameMode,
+            @NotNull ArenaTeamPair teamPair,
             @NotNull CenterMaterialType centerMaterial,
+            int rounds,
+            int minPlayers,
             int roundDurationSeconds,
             int kitSelectionSeconds,
             boolean enabled,
@@ -227,8 +260,27 @@ public final class ArenaSettingsDialog {
                                 ),
                                 SingleOptionDialogInput.OptionEntry.create(
                                         GameModeType.STANDALONE_4V4.name(),
-                                        Component.text("Standalone 4v4 (Red vs Blue)"),
+                                        Component.text("Standalone 4v4 (2 Teams)"),
                                         gameMode == GameModeType.STANDALONE_4V4
+                                )
+                        )
+                )
+                .width(220)
+                .build());
+
+        inputs.add(DialogInput.singleOption(
+                        KEY_TEAM_PAIR,
+                        Component.text("Standalone 4v4 Team Pair"),
+                        List.of(
+                                SingleOptionDialogInput.OptionEntry.create(
+                                        ArenaTeamPair.RED_VS_BLUE.name(),
+                                        Component.text("Red vs Blue"),
+                                        teamPair == ArenaTeamPair.RED_VS_BLUE
+                                ),
+                                SingleOptionDialogInput.OptionEntry.create(
+                                        ArenaTeamPair.LIME_VS_YELLOW.name(),
+                                        Component.text("Lime (Green) vs Yellow"),
+                                        teamPair == ArenaTeamPair.LIME_VS_YELLOW
                                 )
                         )
                 )
@@ -252,6 +304,22 @@ public final class ArenaSettingsDialog {
                         )
                 )
                 .width(220)
+                .build());
+
+        float minRoundSlider = creating ? 0f : 1f;
+        Component roundLabel = creating
+                ? Component.text("Number of Rounds (0 = Mode Default)")
+                : Component.text("Number of Rounds");
+        inputs.add(DialogInput.numberRange(KEY_ROUNDS, roundLabel, minRoundSlider, 20f)
+                .width(220)
+                .step(1f)
+                .initial((float) Math.clamp(rounds, (int) minRoundSlider, 20))
+                .build());
+
+        inputs.add(DialogInput.numberRange(KEY_MIN_PLAYERS, Component.text("Min Players to Start"), 1f, 16f)
+                .width(220)
+                .step(1f)
+                .initial((float) Math.clamp(minPlayers, 1, 16))
                 .build());
 
         inputs.add(DialogInput.numberRange(KEY_ROUND_DURATION, Component.text("Round Duration (seconds)"), 30f, 180f)

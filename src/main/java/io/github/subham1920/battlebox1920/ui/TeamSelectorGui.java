@@ -114,12 +114,11 @@ public final class TeamSelectorGui implements InventoryHolder {
         TeamRoster.LobbyTeamResult result = match.selectLobbyTeam(player, chosen);
         switch (result) {
             case JOINED -> {
-                String mmColor = UiPlaceholderResolver.miniMessageTeamColor(chosen);
                 player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.9f, 1.25f);
                 MessageManager.global().send(
                         player,
                         "team.joined",
-                        Placeholder.parsed("team_color", "<" + mmColor + ">"),
+                        Placeholder.styling("team_color", chosen.textColor()),
                         Placeholder.unparsed("team", chosen.displayName())
                 );
                 refreshAllViewersForMatch(match, scheduler);
@@ -148,8 +147,7 @@ public final class TeamSelectorGui implements InventoryHolder {
             }
         }
 
-        GameModeType mode = match.arena().gameMode();
-        List<TeamColor> validTeams = TeamColor.requiredTeams(mode);
+        List<TeamColor> validTeams = match.arena().requiredTeams();
         int[] slots = validTeams.size() == 2 ? new int[]{11, 15} : new int[]{10, 12, 14, 16};
         int teamCap = match.maxTeamSize();
         TeamColor viewerTeam = match.lobbyTeamOf(viewer.getUniqueId());

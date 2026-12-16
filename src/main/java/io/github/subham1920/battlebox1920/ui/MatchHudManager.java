@@ -108,6 +108,12 @@ public final class MatchHudManager {
         tabManager.clearAll();
     }
 
+    public void syncNametagVisibility(@NotNull Player player, boolean blinded) {
+        if (!io.github.subham1920.battlebox1920.core.PlatformSupport.isFolia() && player.isOnline()) {
+            MatchTabManager.applyNametagVisibility(player.getScoreboard(), blinded);
+        }
+    }
+
     private long getOrInitEpoch(@NotNull UUID playerId) {
         return epochByPlayer.computeIfAbsent(playerId, ignored -> epochSequence.incrementAndGet());
     }

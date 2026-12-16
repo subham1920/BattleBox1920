@@ -65,6 +65,7 @@ final class BukkitMatchPlatform implements MatchPlatform {
     private final MatchHotbarItems hotbarItems;
     private final SpectatorManager spectatorManager;
     private final MatchHudManager hudManager;
+    private final ArmorVisibilityManager armorVisibility;
     private volatile @Nullable ScheduledTask tickTask;
 
     BukkitMatchPlatform(
@@ -81,6 +82,7 @@ final class BukkitMatchPlatform implements MatchPlatform {
         this.hotbarItems = Objects.requireNonNull(hotbarItems, "hotbarItems");
         this.spectatorManager = Objects.requireNonNull(spectatorManager, "spectatorManager");
         this.hudManager = Objects.requireNonNull(hudManager, "hudManager");
+        this.armorVisibility = new ArmorVisibilityManager(this.plugin, this.scheduler);
     }
 
     @Override
@@ -202,6 +204,7 @@ final class BukkitMatchPlatform implements MatchPlatform {
             }
             spectatorManager.restoreCombatOrLobbyState(player, snapshot, GameMode.ADVENTURE);
             resetPlayerVitals(player, GameMode.ADVENTURE);
+            armorVisibility.restoreArmor(player);
             hotbarItems.giveKitSelectionHotbar(player);
             KitSelectorGui.open(player, arena, team, kitManager, kitTracker, loadoutApplier, scheduler);
         };
@@ -287,6 +290,7 @@ final class BukkitMatchPlatform implements MatchPlatform {
             if (!victim.isOnline()) {
                 return;
             }
+            armorVisibility.restoreArmor(victim);
             spectatorManager.applySpectatorState(victim, snapshot, true);
             victim.playSound(victim.getLocation(), Sound.ENTITY_PLAYER_DEATH, 0.8f, 1.0f);
         };
@@ -386,6 +390,7 @@ final class BukkitMatchPlatform implements MatchPlatform {
         boolean syncShutdown = synchronousShutdown || !plugin.isEnabled();
         if (syncShutdown) {
             hudManager.detachPlayer(player, serverMode, true);
+            armorVisibility.removeTracking(playerId);
             if (snapshot != null && serverMode == ServerMode.MULTI_ARENA) {
                 MatchPlayerState.PlayerSnapshot.prepareForSafeTeleport(player);
                 spectatorManager.restoreCombatOrLobbyState(player, participantSnapshot, snapshot.gameMode());
@@ -403,6 +408,11 @@ final class BukkitMatchPlatform implements MatchPlatform {
         }
 
         hudManager.detachPlayer(player, serverMode, false);
+        scheduler.runForEntity(player, () -> {
+            if (player.isOnline()) {
+                armorVisibility.restoreArmor(player);
+            }
+        }, null);
         if (snapshot != null && serverMode == ServerMode.MULTI_ARENA) {
             safeTeleportToSnapshot(player, snapshot, participantSnapshot);
         } else if (serverMode == ServerMode.DEDICATED) {
@@ -457,6 +467,7 @@ final class BukkitMatchPlatform implements MatchPlatform {
             MatchPlayerState.PlayerSnapshot.prepareForSafeTeleport(player);
             spectatorManager.restoreCombatOrLobbyState(player, participantSnapshot, GameMode.ADVENTURE);
             resetPlayerVitals(player, GameMode.ADVENTURE);
+            armorVisibility.restoreArmor(player);
             player.setInvulnerable(false);
             player.getInventory().setArmorContents(new ItemStack[4]);
             hotbarItems.giveWaitingHotbar(player, null);
@@ -559,6 +570,7 @@ final class BukkitMatchPlatform implements MatchPlatform {
     @Override
     public void clearSpectators() {
         spectatorManager.clearTracking();
+        armorVisibility.clearAll();
     }
 
     @Override
@@ -569,6 +581,7 @@ final class BukkitMatchPlatform implements MatchPlatform {
     @Override
     public void cleanupOnDisconnect(@NotNull UUID playerId, @NotNull ServerMode serverMode) {
         spectatorManager.removeSpectator(playerId);
+        armorVisibility.removeTracking(playerId);
         Player player = Bukkit.getPlayer(playerId);
         if (player != null) {
             hudManager.detachPlayer(player, serverMode, true);
@@ -610,6 +623,34 @@ final class BukkitMatchPlatform implements MatchPlatform {
                 arenaDisplayName, state, currentRound, totalRounds, secondsLeft, totalPhaseSeconds,
                 maxPlayers, states, teamScores, centerCounts, centerTotal, spectatorIds
         );
+        if (plugin.isEnabled()) {
+            for (MatchPlayerState entry : states) {
+                if (!entry.isDisconnected() && armorVisibility.isArmorHidden(entry.uuid())) {
+                    Player p = Bukkit.getPlayer(entry.uuid());
+                    if (p != null && p.isOnline()) {
+                        scheduler.runForEntity(p, () -> armorVisibility.syncForPlayer(p), null);
+                    }
+                }
+            }
+        }
+    }
+
+    @Override
+    public void syncBlindnessNametags(@NotNull UUID playerId, boolean blinded) {
+        Player player = Bukkit.getPlayer(playerId);
+        if (player == null || !player.isOnline() || !plugin.isEnabled()) {
+            return;
+        }
+        scheduler.runForEntity(player, () -> hudManager.syncNametagVisibility(player, blinded), null);
+    }
+
+    @Override
+    public void syncArmorVisibility(@NotNull UUID playerId) {
+        Player player = Bukkit.getPlayer(playerId);
+        if (player == null || !player.isOnline() || !plugin.isEnabled()) {
+            return;
+        }
+        scheduler.runForEntity(player, () -> armorVisibility.syncForPlayer(player), null);
     }
 
     @Override
@@ -710,7 +751,8 @@ final class BukkitMatchPlatform implements MatchPlatform {
         double maxHealth = maxAttr != null ? maxAttr.getValue() : 20.0;
         player.setHealth(maxHealth);
         player.setFoodLevel(20);
-        player.setSaturation(20.0f);
+        player.setSaturation(0.0f);
+        player.setExhaustion(0.0f);
         player.setVelocity(new Vector(0.0, 0.0, 0.0));
         player.setNoDamageTicks(10);
         MatchPlayerState.PlayerSnapshot.clearTransientEffects(player);

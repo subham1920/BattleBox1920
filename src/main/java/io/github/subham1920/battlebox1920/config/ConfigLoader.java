@@ -110,6 +110,7 @@ public final class ConfigLoader {
         }
         return new BattleBoxConfig.RulesConfig(
                 positiveInt(section, "team-size", defaults.teamSize()),
+                positiveInt(section, "min-players", defaults.minPlayers()),
                 positiveInt(section, "rounds", defaults.rounds()),
                 positiveInt(section, "round-duration-seconds", defaults.roundDurationSeconds()),
                 nonNegativeInt(section, "kit-selection-seconds", defaults.kitSelectionSeconds()),
@@ -123,7 +124,8 @@ public final class ConfigLoader {
                         "rules.default-center-material"
                 ),
                 section.getBoolean("end-round-on-team-wipe", defaults.endRoundOnTeamWipe()),
-                section.getBoolean("fall-damage", defaults.fallDamage())
+                section.getBoolean("fall-damage", defaults.fallDamage()),
+                section.getBoolean("natural-regeneration", defaults.naturalRegeneration())
         );
     }
 

@@ -165,6 +165,10 @@ public final class SetupSessionManager {
                 allowFlight,
                 flying
         );
+        List<TeamColor> allowedTeams = working.requiredTeams();
+        if (!allowedTeams.isEmpty()) {
+            session.setActiveTeam(allowedTeams.getFirst());
+        }
         sessions.put(player.getUniqueId(), session);
 
         player.getInventory().clear();
@@ -263,6 +267,13 @@ public final class SetupSessionManager {
         SetupSession session = sessions.get(player.getUniqueId());
         if (session != null && session.workingArena().id().equals(updated.id())) {
             session.setWorkingArena(updated);
+            List<TeamColor> allowed = updated.requiredTeams();
+            if (!allowed.isEmpty() && !allowed.contains(session.activeTeam())) {
+                session.setActiveTeam(allowed.getFirst());
+                if (player.isOnline()) {
+                    refreshTeamSpawnTool(player, session);
+                }
+            }
         }
     }
 
@@ -393,9 +404,10 @@ public final class SetupSessionManager {
         if (arena.spectatorSpawn() != null) {
             drawSpawnMarker(player, arena.spectatorSpawn(), SPECTATOR_COLOR);
         }
-        for (Map.Entry<TeamColor, TeamArenaData> entry : arena.teams().entrySet()) {
-            if (entry.getValue().spawn() != null) {
-                drawSpawnMarker(player, entry.getValue().spawn(), entry.getKey().dustColor());
+        for (TeamColor color : arena.requiredTeams()) {
+            TeamArenaData data = arena.teams().get(color);
+            if (data != null && data.spawn() != null) {
+                drawSpawnMarker(player, data.spawn(), color.dustColor());
             }
         }
     }

@@ -164,6 +164,12 @@ public interface MatchPlatform {
             @NotNull Set<UUID> spectatorIds
     );
 
+    default void syncBlindnessNametags(@NotNull UUID playerId, boolean blinded) {
+    }
+
+    default void syncArmorVisibility(@NotNull UUID playerId) {
+    }
+
     void showTitleAndSound(
             @NotNull Collection<MatchPlayerState> recipients,
             @NotNull String titleMiniMessage,

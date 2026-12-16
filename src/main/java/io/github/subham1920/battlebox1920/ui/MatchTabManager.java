@@ -12,7 +12,9 @@ import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.bukkit.potion.PotionEffect;
 import org.bukkit.scoreboard.Scoreboard;
+import org.bukkit.scoreboard.ScoreboardManager;
 import org.bukkit.scoreboard.Team;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -83,8 +85,13 @@ public final class MatchTabManager {
         }
         player.playerListName(parseLine(player, listFormat, context));
 
-        if (!PlatformSupport.isFolia() && (cfg.sortByTeam() || cfg.teamNametagPrefixes())) {
-            syncScoreboardTeams(player.getScoreboard(), participants, cfg.teamNametagPrefixes());
+        boolean viewerBlinded = hasBlindness(player);
+        if (!PlatformSupport.isFolia()) {
+            if (cfg.sortByTeam() || cfg.teamNametagPrefixes()) {
+                syncScoreboardTeams(player.getScoreboard(), participants, cfg.teamNametagPrefixes(), viewerBlinded);
+            } else {
+                applyNametagVisibility(player.getScoreboard(), viewerBlinded);
+            }
         }
     }
 
@@ -155,14 +162,55 @@ public final class MatchTabManager {
         return SetupMessages.parse(resolved);
     }
 
+    public static boolean hasBlindness(@NotNull Player player) {
+        for (PotionEffect effect : player.getActivePotionEffects()) {
+            if (effect != null && effect.getType() != null
+                    && "blindness".equals(effect.getType().getKey().getKey())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static @NotNull Team.OptionStatus resolveNametagVisibility(boolean viewerBlinded, boolean isSpectatorTeam) {
+        return (isSpectatorTeam || viewerBlinded) ? Team.OptionStatus.NEVER : Team.OptionStatus.ALWAYS;
+    }
+
+    public static void applyNametagVisibility(@Nullable Scoreboard scoreboard, boolean viewerBlinded) {
+        if (scoreboard == null) {
+            return;
+        }
+        ScoreboardManager manager = Bukkit.getScoreboardManager();
+        if (manager != null && scoreboard == manager.getMainScoreboard()) {
+            return;
+        }
+        Team.OptionStatus nonSpecStatus = resolveNametagVisibility(viewerBlinded, false);
+        for (TeamColor color : TeamColor.values()) {
+            Team sbTeam = scoreboard.getTeam(teamSortName(color));
+            if (sbTeam != null) {
+                sbTeam.setOption(Team.Option.NAME_TAG_VISIBILITY, nonSpecStatus);
+            }
+        }
+        Team lobbyTeam = scoreboard.getTeam(LOBBY_TEAM_NAME);
+        if (lobbyTeam != null) {
+            lobbyTeam.setOption(Team.Option.NAME_TAG_VISIBILITY, nonSpecStatus);
+        }
+        Team specTeam = scoreboard.getTeam(SPEC_TEAM_NAME);
+        if (specTeam != null) {
+            specTeam.setOption(Team.Option.NAME_TAG_VISIBILITY, resolveNametagVisibility(viewerBlinded, true));
+        }
+    }
+
     private static void syncScoreboardTeams(
             @Nullable Scoreboard scoreboard,
             @NotNull List<ParticipantTabEntry> participants,
-            boolean withPrefixes
+            boolean withPrefixes,
+            boolean viewerBlinded
     ) {
         if (scoreboard == null) {
             return;
         }
+        Team.OptionStatus nonSpecStatus = resolveNametagVisibility(viewerBlinded, false);
         for (TeamColor color : TeamColor.values()) {
             String teamName = teamSortName(color);
             Team sbTeam = scoreboard.getTeam(teamName);
@@ -171,7 +219,7 @@ public final class MatchTabManager {
             }
             sbTeam.color(color.textColor());
             sbTeam.setAllowFriendlyFire(false);
-            sbTeam.setOption(Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.ALWAYS);
+            sbTeam.setOption(Team.Option.NAME_TAG_VISIBILITY, nonSpecStatus);
             if (withPrefixes) {
                 String mmColor = UiPlaceholderResolver.miniMessageTeamColor(color);
                 String shortCode = UiPlaceholderResolver.teamShortCode(color);
@@ -186,7 +234,7 @@ public final class MatchTabManager {
             lobbyTeam = scoreboard.registerNewTeam(LOBBY_TEAM_NAME);
         }
         lobbyTeam.color(NamedTextColor.GRAY);
-        lobbyTeam.setOption(Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.ALWAYS);
+        lobbyTeam.setOption(Team.Option.NAME_TAG_VISIBILITY, nonSpecStatus);
         lobbyTeam.prefix(withPrefixes ? SetupMessages.parse("<gray>[LOBBY]</gray> ") : Component.empty());
 
         Team specTeam = scoreboard.getTeam(SPEC_TEAM_NAME);
@@ -194,7 +242,7 @@ public final class MatchTabManager {
             specTeam = scoreboard.registerNewTeam(SPEC_TEAM_NAME);
         }
         specTeam.color(NamedTextColor.GRAY);
-        specTeam.setOption(Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.NEVER);
+        specTeam.setOption(Team.Option.NAME_TAG_VISIBILITY, resolveNametagVisibility(viewerBlinded, true));
         specTeam.prefix(withPrefixes ? SetupMessages.parse("<gray>[SPEC]</gray> ") : Component.empty());
 
         for (ParticipantTabEntry entry : participants) {

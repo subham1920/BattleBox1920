@@ -90,26 +90,30 @@ public final class KitLoadoutApplier {
         inv.setLeggings(createLockedArmorPiece(Material.LEATHER_LEGGINGS, color, baseLoadout.unbreakable()));
         inv.setBoots(createLockedArmorPiece(Material.LEATHER_BOOTS, color, baseLoadout.unbreakable()));
 
-        // Base loadout: melee weapon (unless kit provides a sword override), center tool, and 64x team blocks
-        boolean hasKitSword = false;
+        // Base loadout: melee sword ALWAYS in slot 0 (held), center tool in slot 1, 64x center blocks in off-hand
+        KitItemEntry kitSwordEntry = null;
         for (KitItemEntry entry : kit.items()) {
             if (!entry.isCustomItem() && entry.material() != null && entry.material().name().endsWith("_SWORD")) {
-                hasKitSword = true;
+                kitSwordEntry = entry;
                 break;
             }
         }
-        if (!hasKitSword) {
-            inv.addItem(createVanillaItem(baseLoadout.meleeWeapon(), 1, null, Map.of(), baseLoadout.unbreakable()));
-        }
-        inv.addItem(createCenterTool(centerMaterial, baseLoadout.toolEfficiencyLevel(), baseLoadout.unbreakable()));
+        ItemStack meleeSword = kitSwordEntry != null
+                ? createKitItemStack(kitSwordEntry, baseLoadout)
+                : createVanillaItem(baseLoadout.meleeWeapon(), 1, null, Map.of(), baseLoadout.unbreakable());
+        inv.setItem(0, meleeSword);
+        inv.setItem(1, createCenterTool(centerMaterial, baseLoadout.toolEfficiencyLevel(), baseLoadout.unbreakable()));
 
         Material centerBlock = centerMaterial == CenterMaterialType.WOOL
                 ? team.woolMaterial()
                 : team.concreteMaterial();
-        inv.addItem(new ItemStack(centerBlock, Math.clamp(baseLoadout.centerBlocksAmount(), 1, 64)));
+        inv.setItemInOffHand(new ItemStack(centerBlock, Math.clamp(baseLoadout.centerBlocksAmount(), 1, 64)));
 
-        // Kit items (equipping armor overrides onto their armor slots)
+        // Remaining kit items go into slots 2+ (armor overrides onto equipment slots)
         for (KitItemEntry entry : kit.items()) {
+            if (entry == kitSwordEntry) {
+                continue;
+            }
             ItemStack stack = createKitItemStack(entry, baseLoadout);
             if (stack.isEmpty()) {
                 continue;
@@ -119,6 +123,7 @@ public final class KitLoadoutApplier {
             }
         }
 
+        inv.setHeldItemSlot(0);
         player.updateInventory();
     }
 

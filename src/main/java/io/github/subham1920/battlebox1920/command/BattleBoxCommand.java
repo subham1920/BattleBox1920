@@ -370,6 +370,20 @@ public final class BattleBoxCommand {
                                 })))
                 .then(Commands.literal("edit")
                         .requires(source -> source.getSender().hasPermission(ADMIN_PERMISSION))
+                        .executes(ctx -> {
+                            Player player = requirePlayer(ctx.getSource().getSender());
+                            if (player == null) {
+                                return Command.SINGLE_SUCCESS;
+                            }
+                            ArenaDashboardGui.open(
+                                    player,
+                                    arenaManager,
+                                    setupManager,
+                                    plugin.getFoliaScheduler(),
+                                    plugin::getBattleBoxConfig
+                            );
+                            return Command.SINGLE_SUCCESS;
+                        })
                         .then(Commands.argument("arenaId", StringArgumentType.word())
                                 .suggests(this::suggestAllArenaIds)
                                 .executes(ctx -> {
@@ -622,7 +636,7 @@ public final class BattleBoxCommand {
             } else {
                 MatchState state = match != null ? match.state() : MatchState.WAITING;
                 int count = match != null ? match.playerCount() : 0;
-                int max = match != null ? match.maxPlayers() : TeamColor.requiredTeams(arena.gameMode()).size() * teamCap;
+                int max = match != null ? match.maxPlayers() : arena.requiredTeams().size() * teamCap;
                 String stateLabel = switch (state) {
                     case WAITING -> "<green>WAITING</green>";
                     case STARTING -> "<gold>STARTING</gold>";
@@ -683,7 +697,7 @@ public final class BattleBoxCommand {
     );
 
     private static final List<HelpEntry> ADMIN_HELP_ENTRIES = List.of(
-            new HelpEntry("/bb setup [arena]", "/bb setup", true, "Open the Arena Dashboard GUI or edit a specific arena"),
+            new HelpEntry("/bb setup | edit [arena]", "/bb setup", true, "Open the Arena Dashboard GUI or edit a specific arena"),
             new HelpEntry("/bb setup save | exit", "/bb setup save", true, "Save or discard your active setup session"),
             new HelpEntry("/bb import [world] [arena]", "/bb import", true, "Open World Import GUI or import a folder/.zip world"),
             new HelpEntry("/bb enable <arena> / disable <arena>", "/bb enable ", false, "Enable or safely disable an arena"),

@@ -61,6 +61,12 @@ public final class CustomItemListener implements Listener {
         ItemStack held = event.getItem();
         CustomItemDefinition def = registry.identify(held).orElse(null);
         if (def == null) {
+            // If triggering a Spark/Orb in the main hand while center Concrete/Wool is in off-hand,
+            // suppress the secondary off-hand block placement event too.
+            if (event.getHand() == EquipmentSlot.OFF_HAND
+                    && registry.identify(event.getPlayer().getInventory().getItemInMainHand()).isPresent()) {
+                event.setCancelled(true);
+            }
             return;
         }
 

@@ -157,7 +157,8 @@ public final class ArenaSelectorGui implements InventoryHolder {
                                     "<yellow>Click the Mode Filter below to switch.</yellow>")
             ));
         }
-        int teamCap = Math.max(1, configSupplier.get().rules().teamSize());
+        BattleBoxConfig config = configSupplier.get();
+        int teamCap = Math.max(1, config.rules().teamSize());
         int limit = Math.min(ready.size(), 45);
 
         for (int i = 0; i < limit; i++) {
@@ -167,7 +168,13 @@ public final class ArenaSelectorGui implements InventoryHolder {
             int currentPlayers = match != null ? match.playerCount() : 0;
             int maxPlayers = match != null
                     ? match.maxPlayers()
-                    : TeamColor.requiredTeams(arena.gameMode()).size() * teamCap;
+                    : arena.requiredTeams().size() * teamCap;
+            int rounds = match != null
+                    ? match.totalRounds()
+                    : BattleBoxMatch.resolveRoundCount(arena, config);
+            int minPlayers = match != null
+                    ? match.minPlayersToStart()
+                    : BattleBoxMatch.resolveMinPlayers(arena, config);
 
             Material icon;
             String stateLabel;
@@ -186,12 +193,15 @@ public final class ArenaSelectorGui implements InventoryHolder {
                 }
             }
 
-            String modeLabel = arena.gameMode() == GameModeType.STANDALONE_4V4 ? "4v4" : "4x4";
+            String modeLabel = arena.gameMode() == GameModeType.STANDALONE_4V4
+                    ? "4v4 (" + arena.teamPair().displayName() + ")"
+                    : "4x4 (4 Teams)";
             List<Component> lore = new ArrayList<>();
             lore.add(SetupMessages.guiText("<gray>Status:</gray> " + stateLabel));
-            lore.add(SetupMessages.guiText("<gray>Players:</gray> <white>" + currentPlayers + "/" + maxPlayers + "</white>"));
+            lore.add(SetupMessages.guiText("<gray>Players:</gray> <white>" + currentPlayers + "/" + maxPlayers
+                    + "</white> <dark_gray>(min " + minPlayers + ")</dark_gray>"));
             lore.add(SetupMessages.guiText("<gray>Mode:</gray> <aqua>" + modeLabel + "</aqua>"));
-            lore.add(SetupMessages.guiText("<gray>Rounds:</gray> <white>" + Math.max(1, configSupplier.get().rules().rounds()) + "</white>"));
+            lore.add(SetupMessages.guiText("<gray>Rounds:</gray> <white>" + rounds + "</white>"));
             lore.add(Component.empty());
             lore.add(SetupMessages.guiText(
                     (state == MatchState.WAITING || state == MatchState.STARTING) && currentPlayers < maxPlayers

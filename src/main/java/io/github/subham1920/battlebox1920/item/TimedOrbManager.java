@@ -103,10 +103,13 @@ public final class TimedOrbManager {
                     renderTickVisuals(def, anchor, progress);
 
                     if (elapsed >= fuseTicks) {
-                        cleanupEntry(entry);
-                        scheduledTask.cancel();
-                        if (shouldExecuteTick(key, expectedEpoch, arenaId, combatContext)) {
-                            ItemEffectExecutor.triggerAreaOfEffect(def, anchor, throwerUuid, null, combatContext);
+                        try {
+                            if (shouldExecuteTick(key, expectedEpoch, arenaId, combatContext)) {
+                                ItemEffectExecutor.triggerAreaOfEffect(def, anchor, throwerUuid, marker, combatContext);
+                            }
+                        } finally {
+                            cleanupEntry(entry);
+                            scheduledTask.cancel();
                         }
                     }
                 } catch (Throwable t) {

@@ -220,8 +220,9 @@ public final class SetupSessionListener implements Listener {
         if (!right) {
             return;
         }
+        java.util.List<TeamColor> allowedTeams = session.workingArena().requiredTeams();
         if (player.isSneaking()) {
-            TeamColor next = session.activeTeam().next();
+            TeamColor next = session.activeTeam().next(allowedTeams);
             session.setActiveTeam(next);
             sessionManager.refreshTeamSpawnTool(player, session);
             SetupMessages.send(player, "Active team switched to <color:" + next.textColor().asHexString() + "><bold><team></bold></color>.",
@@ -230,17 +231,25 @@ public final class SetupSessionListener implements Listener {
         }
 
         Block blockBelow = player.getLocation().clone().subtract(0, 0.25, 0).getBlock();
-        TeamColor.fromBlockMaterial(blockBelow.getType()).ifPresent(detected -> {
-            if (detected != session.activeTeam()) {
-                session.setActiveTeam(detected);
-                sessionManager.refreshTeamSpawnTool(player, session);
-                SetupMessages.send(player, "<gray>Auto-detected team</gray> <color:" + detected.textColor().asHexString()
-                                + "><bold><team></bold></color> <gray>from floor block.</gray>",
-                        Placeholder.unparsed("team", detected.displayName()));
-            }
-        });
+        TeamColor.fromBlockMaterial(blockBelow.getType())
+                .filter(allowedTeams::contains)
+                .ifPresent(detected -> {
+                    if (detected != session.activeTeam()) {
+                        session.setActiveTeam(detected);
+                        sessionManager.refreshTeamSpawnTool(player, session);
+                        SetupMessages.send(player, "<gray>Auto-detected team</gray> <color:" + detected.textColor().asHexString()
+                                        + "><bold><team></bold></color> <gray>from floor block.</gray>",
+                                Placeholder.unparsed("team", detected.displayName()));
+                    }
+                });
 
-        TeamColor active = session.activeTeam();
+        TeamColor active = allowedTeams.contains(session.activeTeam())
+                ? session.activeTeam()
+                : allowedTeams.getFirst();
+        if (active != session.activeTeam()) {
+            session.setActiveTeam(active);
+            sessionManager.refreshTeamSpawnTool(player, session);
+        }
         SpawnPoint spawn = SpawnPoint.fromLocation(player.getLocation());
         session.setWorkingArena(session.workingArena()
                 .withWorldName(player.getWorld().getName())
@@ -268,7 +277,10 @@ public final class SetupSessionListener implements Listener {
             SetupMessages.send(player, "<green>Gate Pos2</green> set to <white>" + formatBlock(pos) + "</white>.");
         }
         if (session.gatePos1() != null && session.gatePos2() != null) {
-            TeamColor active = session.activeTeam();
+            java.util.List<TeamColor> allowedTeams = session.workingArena().requiredTeams();
+            TeamColor active = allowedTeams.contains(session.activeTeam())
+                    ? session.activeTeam()
+                    : allowedTeams.getFirst();
             CuboidRegion gate = new CuboidRegion(session.gatePos1(), session.gatePos2());
             session.setWorkingArena(session.workingArena()
                     .withWorldName(block.getWorld().getName())

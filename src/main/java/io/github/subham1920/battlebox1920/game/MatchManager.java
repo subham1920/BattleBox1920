@@ -428,16 +428,22 @@ public final class MatchManager implements CombatContext {
         if (location.getWorld() == null) {
             return null;
         }
+        String fallbackIdle = null;
         for (BattleBoxMatch match : matchesByArena.values()) {
             ArenaDefinition arena = match.arena();
             if (!match.isRunningMatch() && arenaManager.find(arena.id()).isEmpty()) {
                 continue;
             }
             if (arena.containsLocation(location)) {
-                return arena.id();
+                if (match.isRunningMatch()) {
+                    return arena.id();
+                }
+                if (fallbackIdle == null) {
+                    fallbackIdle = arena.id();
+                }
             }
         }
-        return null;
+        return fallbackIdle;
     }
 
     private @NotNull BattleBoxMatch getOrCreateMatch(@NotNull ArenaDefinition arena) {

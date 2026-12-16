@@ -70,14 +70,7 @@ public final class ItemEffectExecutor {
                     combatContext.recordDamage(target.getUniqueId(), sourceUuid);
                 }
                 Entity causer = sourceUuid != null ? Bukkit.getEntity(sourceUuid) : directCausingEntity;
-                DamageSource.Builder builder = DamageSource.builder(DamageType.MAGIC);
-                if (directCausingEntity != null) {
-                    builder.withDirectEntity(directCausingEntity);
-                }
-                if (causer != null) {
-                    builder.withCausingEntity(causer);
-                }
-                target.damage(def.directAmount(), builder.build());
+                target.damage(def.directAmount(), buildMagicDamageSource(directCausingEntity, causer));
             }
             case INSTANT_HEAL -> {
                 AttributeInstance maxAttr = target.getAttribute(Attribute.MAX_HEALTH);
@@ -156,6 +149,25 @@ public final class ItemEffectExecutor {
         } else {
             world.playSound(center, Sound.ENTITY_GENERIC_EXPLODE, 0.85f, 1.4f);
         }
+    }
+
+    /**
+     * Builds a Paper {@link DamageSource} ensuring {@code directEntity} is always populated
+     * whenever {@code causingEntity} is present (Paper rejects causing without direct).
+     */
+    public static @NotNull DamageSource buildMagicDamageSource(
+            @Nullable Entity directCausingEntity,
+            @Nullable Entity causer
+    ) {
+        Entity effectiveDirect = directCausingEntity != null ? directCausingEntity : causer;
+        DamageSource.Builder builder = DamageSource.builder(DamageType.MAGIC);
+        if (effectiveDirect != null) {
+            builder.withDirectEntity(effectiveDirect);
+        }
+        if (causer != null && effectiveDirect != null) {
+            builder.withCausingEntity(causer);
+        }
+        return builder.build();
     }
 
     private static @Nullable PotionEffectType resolvePotionEffectType(@Nullable String key) {

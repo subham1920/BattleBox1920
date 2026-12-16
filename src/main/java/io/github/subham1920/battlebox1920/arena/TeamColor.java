@@ -111,6 +111,22 @@ public enum TeamColor {
     }
 
     /**
+     * Cycles to the next team color within {@code allowedTeams}, falling back to its first
+     * element if the current color is not permitted for the arena's mode/pair.
+     */
+    public @NotNull TeamColor next(@NotNull List<TeamColor> allowedTeams) {
+        Objects.requireNonNull(allowedTeams, "allowedTeams");
+        if (allowedTeams.isEmpty()) {
+            return next();
+        }
+        int idx = allowedTeams.indexOf(this);
+        if (idx < 0) {
+            return allowedTeams.getFirst();
+        }
+        return allowedTeams.get((idx + 1) % allowedTeams.size());
+    }
+
+    /**
      * Returns the required teams for the given {@link GameModeType}.
      */
     public static @NotNull List<TeamColor> requiredTeams(@NotNull GameModeType gameMode) {
@@ -132,7 +148,9 @@ public enum TeamColor {
             case BLUE_WOOL, BLUE_CONCRETE, BLUE_CONCRETE_POWDER, BLUE_STAINED_GLASS,
                     BLUE_STAINED_GLASS_PANE, BLUE_TERRACOTTA, BLUE_CARPET -> Optional.of(BLUE);
             case LIME_WOOL, LIME_CONCRETE, LIME_CONCRETE_POWDER, LIME_STAINED_GLASS,
-                    LIME_STAINED_GLASS_PANE, LIME_TERRACOTTA, LIME_CARPET -> Optional.of(LIME);
+                    LIME_STAINED_GLASS_PANE, LIME_TERRACOTTA, LIME_CARPET,
+                    GREEN_WOOL, GREEN_CONCRETE, GREEN_CONCRETE_POWDER, GREEN_STAINED_GLASS,
+                    GREEN_STAINED_GLASS_PANE, GREEN_TERRACOTTA, GREEN_CARPET -> Optional.of(LIME);
             case YELLOW_WOOL, YELLOW_CONCRETE, YELLOW_CONCRETE_POWDER, YELLOW_STAINED_GLASS,
                     YELLOW_STAINED_GLASS_PANE, YELLOW_TERRACOTTA, YELLOW_CARPET -> Optional.of(YELLOW);
             default -> Optional.empty();

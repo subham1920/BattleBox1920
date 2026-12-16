@@ -12,6 +12,8 @@ game-mode: ROUND_ROBIN_4X4
 
 rules:
   team-size: 4
+  # Minimum players required to automatically start the lobby countdown (overridable per arena).
+  min-players: 2
   rounds: 3
   round-duration-seconds: 60
   kit-selection-seconds: 15
@@ -24,6 +26,8 @@ rules:
   end-round-on-team-wipe: false
   # Whether natural fall damage is enabled during active combat rounds.
   fall-damage: false
+  # Authentic MCC Battle Box: disable passive hunger/saturation healing (heal via Sparks/Orbs or between rounds).
+  natural-regeneration: false
 
 arena-reset:
   # Reset strategy:

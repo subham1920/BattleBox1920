@@ -53,6 +53,7 @@ public record BattleBoxConfig(
      */
     public record RulesConfig(
             int teamSize,
+            int minPlayers,
             int rounds,
             int roundDurationSeconds,
             int kitSelectionSeconds,
@@ -61,7 +62,8 @@ public record BattleBoxConfig(
             int pointsRoundDrawSplit,
             @NotNull CenterMaterialType defaultCenterMaterial,
             boolean endRoundOnTeamWipe,
-            boolean fallDamage
+            boolean fallDamage,
+            boolean naturalRegeneration
     ) {
         public RulesConfig(
                 int teamSize,
@@ -75,6 +77,7 @@ public record BattleBoxConfig(
         ) {
             this(
                     teamSize,
+                    2,
                     rounds,
                     roundDurationSeconds,
                     kitSelectionSeconds,
@@ -83,6 +86,35 @@ public record BattleBoxConfig(
                     pointsRoundDrawSplit,
                     defaultCenterMaterial,
                     false,
+                    false,
+                    false
+            );
+        }
+
+        public RulesConfig(
+                int teamSize,
+                int rounds,
+                int roundDurationSeconds,
+                int kitSelectionSeconds,
+                int pointsPerKill,
+                int pointsRoundWinSplit,
+                int pointsRoundDrawSplit,
+                @NotNull CenterMaterialType defaultCenterMaterial,
+                boolean endRoundOnTeamWipe,
+                boolean fallDamage
+        ) {
+            this(
+                    teamSize,
+                    2,
+                    rounds,
+                    roundDurationSeconds,
+                    kitSelectionSeconds,
+                    pointsPerKill,
+                    pointsRoundWinSplit,
+                    pointsRoundDrawSplit,
+                    defaultCenterMaterial,
+                    endRoundOnTeamWipe,
+                    fallDamage,
                     false
             );
         }
@@ -133,6 +165,7 @@ public record BattleBoxConfig(
                 GameModeType.ROUND_ROBIN_4X4,
                 new RulesConfig(
                         4,
+                        2,
                         3,
                         60,
                         15,
@@ -140,6 +173,7 @@ public record BattleBoxConfig(
                         160,
                         60,
                         CenterMaterialType.CONCRETE,
+                        false,
                         false,
                         false
                 ),

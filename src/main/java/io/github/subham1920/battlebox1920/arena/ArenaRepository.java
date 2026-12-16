@@ -82,7 +82,10 @@ public final class ArenaRepository {
         boolean wholeWorld = yaml.getBoolean("whole-world", false);
         boolean enabled = yaml.getBoolean("enabled", false);
         GameModeType gameMode = parseEnum(yaml.getString("game-mode"), GameModeType.ROUND_ROBIN_4X4);
+        ArenaTeamPair teamPair = ArenaTeamPair.parse(yaml.getString("team-pair"));
         CenterMaterialType centerMaterial = parseEnum(yaml.getString("center-material"), CenterMaterialType.CONCRETE);
+        int rounds = Math.max(0, yaml.getInt("rounds", 0));
+        int minPlayers = Math.max(0, yaml.getInt("min-players", 0));
         int roundDuration = Math.max(10, yaml.getInt("round-duration-seconds", 60));
         int kitSelection = Math.max(5, yaml.getInt("kit-selection-seconds", 15));
 
@@ -113,7 +116,10 @@ public final class ArenaRepository {
                 wholeWorld,
                 enabled,
                 gameMode,
+                teamPair,
                 centerMaterial,
+                rounds,
+                minPlayers,
                 roundDuration,
                 kitSelection,
                 lobbySpawn,
@@ -139,7 +145,14 @@ public final class ArenaRepository {
         yaml.set("whole-world", arena.wholeWorld());
         yaml.set("enabled", arena.enabled());
         yaml.set("game-mode", arena.gameMode().name());
+        yaml.set("team-pair", arena.teamPair().name());
         yaml.set("center-material", arena.centerMaterial().name());
+        if (arena.rounds() > 0) {
+            yaml.set("rounds", arena.rounds());
+        }
+        if (arena.minPlayers() > 0) {
+            yaml.set("min-players", arena.minPlayers());
+        }
         yaml.set("round-duration-seconds", arena.roundDurationSeconds());
         yaml.set("kit-selection-seconds", arena.kitSelectionSeconds());
 

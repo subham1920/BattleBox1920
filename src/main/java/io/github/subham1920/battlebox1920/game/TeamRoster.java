@@ -48,10 +48,20 @@ public final class TeamRoster {
             @NotNull GameModeType gameMode,
             int maxTeamSize
     ) {
+        return assignBalanced(players, TeamColor.requiredTeams(Objects.requireNonNull(gameMode, "gameMode")), maxTeamSize);
+    }
+
+    public static @NotNull Map<UUID, TeamColor> assignBalanced(
+            @NotNull List<UUID> players,
+            @NotNull List<TeamColor> allowedTeams,
+            int maxTeamSize
+    ) {
         Objects.requireNonNull(players, "players");
-        Objects.requireNonNull(gameMode, "gameMode");
+        Objects.requireNonNull(allowedTeams, "allowedTeams");
+        if (allowedTeams.isEmpty()) {
+            throw new IllegalArgumentException("allowedTeams must not be empty");
+        }
         int safeTeamCap = Math.max(1, maxTeamSize);
-        List<TeamColor> allowedTeams = TeamColor.requiredTeams(gameMode);
 
         Map<UUID, TeamColor> assignments = new LinkedHashMap<>();
         int[] counts = new int[allowedTeams.size()];
@@ -88,12 +98,20 @@ public final class TeamRoster {
             @NotNull GameModeType gameMode,
             int maxTeamSize
     ) {
+        return selectLobbyTeam(player, team, TeamColor.requiredTeams(Objects.requireNonNull(gameMode, "gameMode")), maxTeamSize);
+    }
+
+    public synchronized @NotNull LobbyTeamResult selectLobbyTeam(
+            @NotNull UUID player,
+            @NotNull TeamColor team,
+            @NotNull List<TeamColor> allowedTeams,
+            int maxTeamSize
+    ) {
         Objects.requireNonNull(player, "player");
         Objects.requireNonNull(team, "team");
-        Objects.requireNonNull(gameMode, "gameMode");
+        Objects.requireNonNull(allowedTeams, "allowedTeams");
 
-        List<TeamColor> allowed = TeamColor.requiredTeams(gameMode);
-        if (!allowed.contains(team)) {
+        if (!allowedTeams.contains(team)) {
             return LobbyTeamResult.INVALID_TEAM;
         }
         if (team.equals(playerTeams.get(player))) {
@@ -113,9 +131,15 @@ public final class TeamRoster {
      * players into the smallest available teams for balance.
      */
     public synchronized void assignFinalTeams(@NotNull GameModeType gameMode, int maxTeamSize) {
-        Objects.requireNonNull(gameMode, "gameMode");
+        assignFinalTeams(TeamColor.requiredTeams(Objects.requireNonNull(gameMode, "gameMode")), maxTeamSize);
+    }
+
+    public synchronized void assignFinalTeams(@NotNull List<TeamColor> allowed, int maxTeamSize) {
+        Objects.requireNonNull(allowed, "allowed");
+        if (allowed.isEmpty()) {
+            throw new IllegalArgumentException("allowedTeams must not be empty");
+        }
         int cap = Math.max(1, maxTeamSize);
-        List<TeamColor> allowed = TeamColor.requiredTeams(gameMode);
         Set<TeamColor> allowedSet = new LinkedHashSet<>(allowed);
 
         List<UUID> toAssign = new ArrayList<>();
@@ -138,9 +162,13 @@ public final class TeamRoster {
     }
 
     public synchronized void rebalance(@NotNull GameModeType gameMode, int maxTeamSize) {
+        rebalance(TeamColor.requiredTeams(Objects.requireNonNull(gameMode, "gameMode")), maxTeamSize);
+    }
+
+    public synchronized void rebalance(@NotNull List<TeamColor> allowedTeams, int maxTeamSize) {
         List<UUID> currentPlayers = new ArrayList<>(playerTeams.keySet());
         currentPlayers.addAll(unassignedPlayers);
-        Map<UUID, TeamColor> next = assignBalanced(currentPlayers, gameMode, maxTeamSize);
+        Map<UUID, TeamColor> next = assignBalanced(currentPlayers, allowedTeams, maxTeamSize);
         clear();
         for (Map.Entry<UUID, TeamColor> entry : next.entrySet()) {
             put(entry.getKey(), entry.getValue());
@@ -152,13 +180,20 @@ public final class TeamRoster {
             @NotNull GameModeType gameMode,
             int maxTeamSize
     ) {
+        return assignSmallestTeam(player, TeamColor.requiredTeams(Objects.requireNonNull(gameMode, "gameMode")), maxTeamSize);
+    }
+
+    public synchronized @NotNull TeamColor assignSmallestTeam(
+            @NotNull UUID player,
+            @NotNull List<TeamColor> allowed,
+            int maxTeamSize
+    ) {
         Objects.requireNonNull(player, "player");
-        Objects.requireNonNull(gameMode, "gameMode");
+        Objects.requireNonNull(allowed, "allowed");
         TeamColor existing = playerTeams.get(player);
         if (existing != null) {
             return existing;
         }
-        List<TeamColor> allowed = TeamColor.requiredTeams(gameMode);
         TeamColor best = allowed.getFirst();
         int bestSize = Integer.MAX_VALUE;
         for (TeamColor candidate : allowed) {

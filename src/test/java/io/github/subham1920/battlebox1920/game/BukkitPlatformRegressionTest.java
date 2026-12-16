@@ -4,6 +4,7 @@ import io.github.subham1920.battlebox1920.BattleBox1920Plugin;
 import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
 import io.github.subham1920.battlebox1920.arena.ArenaManager;
 import io.github.subham1920.battlebox1920.arena.ArenaRepository;
+import io.github.subham1920.battlebox1920.arena.ArenaTeamPair;
 import io.github.subham1920.battlebox1920.arena.BlockPos;
 import io.github.subham1920.battlebox1920.arena.CuboidRegion;
 import io.github.subham1920.battlebox1920.arena.SpawnPoint;
@@ -24,13 +25,19 @@ import io.github.subham1920.battlebox1920.config.TabConfig;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
 import io.github.subham1920.battlebox1920.item.CustomItemFactory;
 import io.github.subham1920.battlebox1920.item.CustomItemRegistry;
+import io.github.subham1920.battlebox1920.item.ItemEffectExecutor;
 import io.github.subham1920.battlebox1920.item.TimedOrbManager;
+import io.github.subham1920.battlebox1920.kit.KitDefinition;
+import io.github.subham1920.battlebox1920.kit.KitItemEntry;
 import io.github.subham1920.battlebox1920.kit.KitLoadoutApplier;
 import io.github.subham1920.battlebox1920.kit.KitManager;
 import io.github.subham1920.battlebox1920.kit.KitRepository;
 import io.github.subham1920.battlebox1920.kit.KitSelectionTracker;
 import io.github.subham1920.battlebox1920.kit.KitSelectorGui;
+import io.github.subham1920.battlebox1920.setup.SetupSession;
+import io.github.subham1920.battlebox1920.setup.SetupSessionListener;
 import io.github.subham1920.battlebox1920.setup.SetupSessionManager;
+import io.github.subham1920.battlebox1920.setup.SetupToolType;
 import io.github.subham1920.battlebox1920.setup.gui.ArenaChecklistGui;
 import io.github.subham1920.battlebox1920.storage.LeaderboardCache;
 import io.github.subham1920.battlebox1920.storage.LeaderboardEntry;
@@ -75,13 +82,18 @@ import org.bukkit.block.data.BlockData;
 import org.bukkit.command.CommandSender;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.damage.DamageType;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
+import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityRegainHealthEvent;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.InventoryView;
@@ -90,6 +102,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.ItemType;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.LeatherArmorMeta;
 import org.bukkit.inventory.meta.SkullMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.plugin.Plugin;
@@ -98,6 +111,7 @@ import org.bukkit.scoreboard.Objective;
 import org.bukkit.scoreboard.Score;
 import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.ScoreboardManager;
+import org.bukkit.scoreboard.Team;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -171,6 +185,11 @@ class BukkitPlatformRegressionTest {
         assertTrue(output.contains("INDIRECT_SPECTATOR_DAMAGE_OK"), output);
         assertTrue(output.contains("GUI_SCOPED_ENTITY_REFRESH_OK"), output);
         assertTrue(output.contains("UX_AND_GUIS_OK"), output);
+        assertTrue(output.contains("TIMED_ORB_DAMAGE_SOURCE_OK"), output);
+        assertTrue(output.contains("KIT_LAYOUT_OFFHAND_OK"), output);
+        assertTrue(output.contains("SETUP_BOUNDED_TEAMS_AND_GUI_OK"), output);
+        assertTrue(output.contains("BLINDNESS_AND_INVISIBILITY_OK"), output);
+        assertTrue(output.contains("MCC_HUNGER_REGEN_OK"), output);
     }
 
     public static final class ProbeServerBuildInfo implements ServerBuildInfo {
@@ -251,13 +270,35 @@ class BukkitPlatformRegressionTest {
             if (regName.contains("enchant")) {
                 return null;
             }
+            if (regName.contains("block")) {
+                return Proxy.newProxyInstance(
+                        org.bukkit.block.BlockType.class.getClassLoader(),
+                        new Class<?>[]{org.bukkit.block.BlockType.class},
+                        (p, m, a) -> switch (m.getName()) {
+                            case "getKey", "key" -> key;
+                            case "isAir" -> key.getKey().equals("air") || key.getKey().endsWith("_air");
+                            case "asMaterial" -> Material.matchMaterial(key.getKey());
+                            default -> defaultPrimitive(m.getReturnType());
+                        }
+                );
+            }
             return Proxy.newProxyInstance(
                     ItemType.class.getClassLoader(),
                     new Class<?>[]{ItemType.Typed.class},
                     (p, m, a) -> switch (m.getName()) {
                         case "getKey", "key" -> key;
-                        case "createItemStack" -> new StubItemStack(key.getKey().equals("air") ? Material.AIR : Material.STONE);
-                        case "asMaterial" -> Material.STONE;
+                        case "createItemStack" -> {
+                            Material resolved = Material.matchMaterial(key.getKey());
+                            Material mat = key.getKey().equals("air")
+                                    ? Material.AIR
+                                    : (resolved != null ? resolved : Material.STONE);
+                            int amt = (a != null && a.length == 1 && a[0] instanceof Integer i) ? i : 1;
+                            yield new StubItemStack(mat, amt);
+                        }
+                        case "asMaterial" -> {
+                            Material resolved = Material.matchMaterial(key.getKey());
+                            yield resolved != null ? resolved : Material.STONE;
+                        }
                         default -> defaultPrimitive(m.getReturnType());
                     }
             );
@@ -278,19 +319,40 @@ class BukkitPlatformRegressionTest {
 
     private static final class StubItemStack extends ItemStack {
         private final Material type;
-        private int amount = 1;
+        private int amount;
         private ItemMeta meta;
 
         StubItemStack(Material type) {
+            this(type, 1);
+        }
+
+        StubItemStack(Material type, int amount) {
             this.type = type;
+            this.amount = amount;
+            Map<NamespacedKey, Object> pdcValues = new HashMap<>();
             PersistentDataContainer pdc = (PersistentDataContainer) Proxy.newProxyInstance(
                     PersistentDataContainer.class.getClassLoader(),
                     new Class<?>[]{PersistentDataContainer.class},
-                    (p, m, a) -> defaultPrimitive(m.getReturnType())
+                    (p, m, a) -> switch (m.getName()) {
+                        case "set" -> {
+                            pdcValues.put((NamespacedKey) a[0], a[2]);
+                            yield null;
+                        }
+                        case "get" -> pdcValues.get(a[0]);
+                        case "has" -> pdcValues.containsKey(a[0]);
+                        case "remove" -> {
+                            pdcValues.remove(a[0]);
+                            yield null;
+                        }
+                        default -> defaultPrimitive(m.getReturnType());
+                    }
             );
-            this.meta = (SkullMeta) Proxy.newProxyInstance(
-                    SkullMeta.class.getClassLoader(),
-                    new Class<?>[]{SkullMeta.class},
+            Class<?> metaIface = type.name().startsWith("LEATHER_")
+                    ? LeatherArmorMeta.class
+                    : SkullMeta.class;
+            this.meta = (ItemMeta) Proxy.newProxyInstance(
+                    metaIface.getClassLoader(),
+                    new Class<?>[]{metaIface},
                     (p, m, a) -> switch (m.getName()) {
                         case "getPersistentDataContainer" -> pdc;
                         case "setOwningPlayer" -> true;
@@ -307,7 +369,7 @@ class BukkitPlatformRegressionTest {
         @Override public boolean hasItemMeta() { return meta != null; }
         @Override public ItemMeta getItemMeta() { return meta; }
         @Override public boolean setItemMeta(ItemMeta itemMeta) { this.meta = itemMeta; return true; }
-        @Override public ItemStack clone() { return new StubItemStack(type); }
+        @Override public ItemStack clone() { return new StubItemStack(type, amount); }
     }
 
     public static final class IsolatedProbe {
@@ -323,6 +385,7 @@ class BukkitPlatformRegressionTest {
             Map<String, World> worlds = new HashMap<>();
             Map<UUID, Scoreboard> playerBoards = new HashMap<>();
             Map<UUID, InventoryView> openViews = new HashMap<>();
+            Map<UUID, Map<UUID, Map<EquipmentSlot, ItemStack>>> equipmentSent = new HashMap<>();
             Map<InventoryHolder, AtomicInteger> invClearCounts = new IdentityHashMap<>();
             List<String> tabResetCalls = new ArrayList<>();
             AtomicInteger entityScheduleCalls = new AtomicInteger();
@@ -387,7 +450,42 @@ class BukkitPlatformRegressionTest {
             UnsafeValues unsafe = (UnsafeValues) Proxy.newProxyInstance(
                     UnsafeValues.class.getClassLoader(),
                     new Class<?>[]{UnsafeValues.class},
-                    (p, m, a) -> null
+                    (p, m, a) -> {
+                        if (m.getName().equals("createEmptyStack")) {
+                            return new StubItemStack(Material.AIR, 0);
+                        }
+                        if (m.getName().equals("createDamageSourceBuilder")) {
+                            DamageType dt = (DamageType) a[0];
+                            Entity[] causing = new Entity[1];
+                            Entity[] direct = new Entity[1];
+                            return Proxy.newProxyInstance(
+                                    DamageSource.Builder.class.getClassLoader(),
+                                    new Class<?>[]{DamageSource.Builder.class},
+                                    (bp, bm, ba) -> switch (bm.getName()) {
+                                        case "withCausingEntity" -> { causing[0] = (Entity) ba[0]; yield bp; }
+                                        case "withDirectEntity" -> { direct[0] = (Entity) ba[0]; yield bp; }
+                                        case "build" -> {
+                                            if (causing[0] != null && direct[0] == null) {
+                                                throw new IllegalArgumentException("Direct entity must be set if causing entity is set");
+                                            }
+                                            yield Proxy.newProxyInstance(
+                                                    DamageSource.class.getClassLoader(),
+                                                    new Class<?>[]{DamageSource.class},
+                                                    (dsp, dsm, dsa) -> switch (dsm.getName()) {
+                                                        case "getDamageType" -> dt;
+                                                        case "getCausingEntity" -> causing[0];
+                                                        case "getDirectEntity" -> direct[0];
+                                                        case "isIndirect" -> causing[0] != null && direct[0] != causing[0];
+                                                        default -> defaultPrimitive(dsm.getReturnType());
+                                                    }
+                                            );
+                                        }
+                                        default -> bp;
+                                    }
+                            );
+                        }
+                        return null;
+                    }
             );
 
             ItemFactory itemFactory = (ItemFactory) Proxy.newProxyInstance(
@@ -449,7 +547,11 @@ class BukkitPlatformRegressionTest {
             Block dummyBlock = (Block) Proxy.newProxyInstance(
                     Block.class.getClassLoader(),
                     new Class<?>[]{Block.class},
-                    (p, m, a) -> m.getName().equals("getBlockData") ? airData : null
+                    (p, m, a) -> switch (m.getName()) {
+                        case "getBlockData" -> airData;
+                        case "getType" -> Material.STONE;
+                        default -> defaultPrimitive(m.getReturnType());
+                    }
             );
             World world = (World) Proxy.newProxyInstance(
                     World.class.getClassLoader(),
@@ -788,6 +890,159 @@ class BukkitPlatformRegressionTest {
                 throw new AssertionError("Expected /bb help all to render both player and admin commands: " + sentHelp);
             }
             System.out.println("UX_AND_GUIS_OK");
+
+            // 7. TimedOrb DamageSource directEntity invariant check
+            DamageSource directFallbackSource = ItemEffectExecutor.buildMagicDamageSource(null, hudPlayer);
+            if (directFallbackSource.getDirectEntity() != hudPlayer || directFallbackSource.getCausingEntity() != hudPlayer) {
+                throw new AssertionError("Expected causer to populate directEntity when direct source is null");
+            }
+            DamageSource markerSource = ItemEffectExecutor.buildMagicDamageSource(a1Viewer, hudPlayer);
+            if (markerSource.getDirectEntity() != a1Viewer || markerSource.getCausingEntity() != hudPlayer || !markerSource.isIndirect()) {
+                throw new AssertionError("Expected distinct marker directEntity and player causingEntity");
+            }
+            DamageSource nullBothSource = ItemEffectExecutor.buildMagicDamageSource(null, null);
+            if (nullBothSource.getDirectEntity() != null || nullBothSource.getCausingEntity() != null) {
+                throw new AssertionError("Expected null direct and causing entities when both missing");
+            }
+            System.out.println("TIMED_ORB_DAMAGE_SOURCE_OK");
+
+            // 8. Kit loadout slot ordering: sword ALWAYS slot 0 + held, pickaxe/shears slot 1, concrete/wool OFF_HAND
+            KitDefinition customSwordKit = new KitDefinition(
+                    "duelist", "Duelist", "Test sword override kit", Material.IRON_SWORD,
+                    List.of(new KitItemEntry(Material.IRON_SWORD, null, 1, null, Map.of()))
+            );
+            applier.applyLoadout(hudPlayer, TeamColor.RED, CenterMaterialType.CONCRETE, kitManager.baseLoadout(), customSwordKit);
+            if (hudPlayer.getInventory().getHeldItemSlot() != 0
+                    || hudPlayer.getInventory().getItem(0).getType() != Material.IRON_SWORD
+                    || hudPlayer.getInventory().getItem(1).getType() != Material.IRON_PICKAXE
+                    || hudPlayer.getInventory().getItemInOffHand().getType() != Material.RED_CONCRETE
+                    || hudPlayer.getInventory().getItemInOffHand().getAmount() != 64) {
+                throw new AssertionError("Expected overriding kit sword in slot 0 (held), pickaxe in slot 1, 64x RED_CONCRETE in offhand");
+            }
+            KitDefinition defaultTank = kitManager.findKit("tank").orElseThrow();
+            applier.applyLoadout(hudPlayer, TeamColor.BLUE, CenterMaterialType.WOOL, kitManager.baseLoadout(), defaultTank);
+            if (hudPlayer.getInventory().getHeldItemSlot() != 0
+                    || hudPlayer.getInventory().getItem(0).getType() != Material.STONE_SWORD
+                    || hudPlayer.getInventory().getItem(1).getType() != Material.SHEARS
+                    || hudPlayer.getInventory().getItemInOffHand().getType() != Material.BLUE_WOOL
+                    || hudPlayer.getInventory().getChestplate().getType() != Material.IRON_CHESTPLATE) {
+                throw new AssertionError("Expected Tank kit STONE_SWORD in slot 0, SHEARS in slot 1, BLUE_WOOL in offhand, IRON_CHESTPLATE equipped");
+            }
+            System.out.println("KIT_LAYOUT_OFFHAND_OK");
+
+            // 9. ArenaChecklistGui rounds / minPlayers / mode&teams controls + bounded SetupSessionListener team cycling
+            ArenaDefinition twoTeamArena = createWorldArena("red_blue_map", CenterMaterialType.CONCRETE, 60, world);
+            arenaManager.save(twoTeamArena);
+            SetupSessionManager setupMgr = new SetupSessionManager(plugin, arenaManager, scheduler, () -> cfg);
+            ArenaChecklistGui.open(hudPlayer, twoTeamArena, arenaManager, setupMgr, scheduler, () -> cfg);
+            InventoryView checklistView = openViews.get(hudId);
+            Inventory checklistInv = checklistView.getTopInventory();
+            if (checklistInv.getItem(38) == null || checklistInv.getItem(40) == null || checklistInv.getItem(42) == null) {
+                throw new AssertionError("Expected Rounds (38), Min Players (40), and Mode & Teams (42) buttons in ArenaChecklistGui");
+            }
+            ArenaChecklistGui checklistGui = (ArenaChecklistGui) checklistInv.getHolder();
+            // +1 round -> 2 rounds (standalone defaults to 1)
+            checklistGui.handleClick(new InventoryClickEvent(checklistView, InventoryType.SlotType.CONTAINER, 38, ClickType.LEFT, InventoryAction.PICKUP_ALL), hudPlayer);
+            // +1 min player -> 3 minPlayers (default 2)
+            checklistView = openViews.get(hudId);
+            ((ArenaChecklistGui) checklistView.getTopInventory().getHolder()).handleClick(
+                    new InventoryClickEvent(checklistView, InventoryType.SlotType.CONTAINER, 40, ClickType.LEFT, InventoryAction.PICKUP_ALL), hudPlayer
+            );
+            ArenaDefinition updatedSettingsArena = arenaManager.find("red_blue_map").orElseThrow();
+            if (updatedSettingsArena.rounds() != 2 || updatedSettingsArena.minPlayers() != 3) {
+                throw new AssertionError("Expected Checklist GUI edits to save rounds=2, minPlayers=3; got " + updatedSettingsArena.rounds() + ", " + updatedSettingsArena.minPlayers());
+            }
+            // Cycle mode/team pair from RED_VS_BLUE -> LIME_VS_YELLOW
+            checklistView = openViews.get(hudId);
+            ((ArenaChecklistGui) checklistView.getTopInventory().getHolder()).handleClick(
+                    new InventoryClickEvent(checklistView, InventoryType.SlotType.CONTAINER, 42, ClickType.LEFT, InventoryAction.PICKUP_ALL), hudPlayer
+            );
+            ArenaDefinition switchedPairArena = arenaManager.find("red_blue_map").orElseThrow();
+            if (switchedPairArena.gameMode() != GameModeType.STANDALONE_4V4 || switchedPairArena.teamPair() != ArenaTeamPair.LIME_VS_YELLOW) {
+                throw new AssertionError("Expected Team Pair button click to switch RED_VS_BLUE -> LIME_VS_YELLOW");
+            }
+
+            // Verify SetupSessionListener Shift+Right-Click cycles ONLY RED <-> BLUE on RED_VS_BLUE arena
+            ArenaDefinition redBlueOnly = createWorldArena("rb_cycle", CenterMaterialType.CONCRETE, 60, world);
+            setupMgr.enterSetup(hudPlayer, redBlueOnly);
+            SetupSession rbSession = setupMgr.activeSession(hudPlayer).orElseThrow();
+            SetupSessionListener setupListener = new SetupSessionListener(setupMgr);
+            final boolean[] sneaking = {true};
+            Player sneakingHud = (Player) Proxy.newProxyInstance(
+                    Player.class.getClassLoader(),
+                    new Class<?>[]{Player.class},
+                    (p, m, a) -> switch (m.getName()) {
+                        case "getUniqueId" -> hudId;
+                        case "isSneaking" -> sneaking[0];
+                        case "getInventory" -> hudPlayer.getInventory();
+                        case "getLocation" -> hudPlayer.getLocation();
+                        case "getWorld" -> world;
+                        default -> defaultPrimitive(m.getReturnType());
+                    }
+            );
+            ItemStack wandItem = hudPlayer.getInventory().getItem(SetupToolType.TEAM_SPAWN_TOOL.slot());
+            setupListener.onPlayerInteract(new PlayerInteractEvent(sneakingHud, Action.RIGHT_CLICK_AIR, wandItem, null, org.bukkit.block.BlockFace.SELF, EquipmentSlot.HAND));
+            if (rbSession.activeTeam() != TeamColor.BLUE) {
+                throw new AssertionError("Expected Shift+Right-Click 1 to cycle RED -> BLUE, got " + rbSession.activeTeam());
+            }
+            wandItem = hudPlayer.getInventory().getItem(SetupToolType.TEAM_SPAWN_TOOL.slot());
+            setupListener.onPlayerInteract(new PlayerInteractEvent(sneakingHud, Action.RIGHT_CLICK_AIR, wandItem, null, org.bukkit.block.BlockFace.SELF, EquipmentSlot.HAND));
+            if (rbSession.activeTeam() != TeamColor.RED) {
+                throw new AssertionError("Expected Shift+Right-Click 2 in Red-vs-Blue mode to wrap back to RED, not Lime/Yellow! Got " + rbSession.activeTeam());
+            }
+            setupMgr.exitSetup(hudPlayer, false);
+            System.out.println("SETUP_BOUNDED_TEAMS_AND_GUI_OK");
+
+            // 10. Blindness nametag option sync + Invisibility armor packet hide/restore
+            Scoreboard blindBoard = newScoreboardProxy();
+            Team redTeam = blindBoard.registerNewTeam("01_red");
+            Team specTeam = blindBoard.registerNewTeam("99_spec");
+            MatchTabManager.applyNametagVisibility(blindBoard, true);
+            if (redTeam.getOption(Team.Option.NAME_TAG_VISIBILITY) != Team.OptionStatus.NEVER
+                    || specTeam.getOption(Team.Option.NAME_TAG_VISIBILITY) != Team.OptionStatus.NEVER) {
+                throw new AssertionError("Expected blinded viewer scoreboard teams to hide all nametags");
+            }
+            MatchTabManager.applyNametagVisibility(blindBoard, false);
+            if (redTeam.getOption(Team.Option.NAME_TAG_VISIBILITY) != Team.OptionStatus.ALWAYS
+                    || specTeam.getOption(Team.Option.NAME_TAG_VISIBILITY) != Team.OptionStatus.NEVER) {
+                throw new AssertionError("Expected clearing blindness to restore non-spectator nametags");
+            }
+
+            Player armorTarget = newPlayerProxy(UUID.randomUUID(), "InvisGuy", world, playerBoards, mainBoard, openViews,
+                    tabResetCalls, entityScheduleCalls, deferEntityTasks, deferredEntityTasks, pluginEnabled, equipmentSent);
+            Player armorViewer = newPlayerProxy(UUID.randomUUID(), "ViewerGuy", world, playerBoards, mainBoard, openViews,
+                    tabResetCalls, entityScheduleCalls, deferEntityTasks, deferredEntityTasks, pluginEnabled, equipmentSent);
+            players.put(armorTarget.getUniqueId(), armorTarget);
+            players.put(armorViewer.getUniqueId(), armorViewer);
+            armorTarget.getInventory().setChestplate(new StubItemStack(Material.IRON_CHESTPLATE, 1));
+            armorTarget.getInventory().setHelmet(new StubItemStack(Material.LEATHER_HELMET, 1));
+            ArmorVisibilityManager armorMgr = new ArmorVisibilityManager(plugin, scheduler);
+            armorMgr.hideArmor(armorTarget);
+            Map<EquipmentSlot, ItemStack> hiddenSent = equipmentSent.getOrDefault(armorViewer.getUniqueId(), Map.of()).get(armorTarget.getUniqueId());
+            if (!armorMgr.isArmorHidden(armorTarget.getUniqueId())
+                    || hiddenSent == null
+                    || !hiddenSent.get(EquipmentSlot.CHEST).isEmpty()
+                    || !hiddenSent.get(EquipmentSlot.HEAD).isEmpty()) {
+                throw new AssertionError("Expected ArmorVisibilityManager.hideArmor to send AIR equipment packets to viewers");
+            }
+            armorMgr.restoreArmor(armorTarget);
+            Map<EquipmentSlot, ItemStack> restoredSent = equipmentSent.getOrDefault(armorViewer.getUniqueId(), Map.of()).get(armorTarget.getUniqueId());
+            if (armorMgr.isArmorHidden(armorTarget.getUniqueId())
+                    || restoredSent == null
+                    || restoredSent.get(EquipmentSlot.CHEST).getType() != Material.IRON_CHESTPLATE
+                    || restoredSent.get(EquipmentSlot.HEAD).getType() != Material.LEATHER_HELMET) {
+                throw new AssertionError("Expected ArmorVisibilityManager.restoreArmor to send real armor back to viewers");
+            }
+            System.out.println("BLINDNESS_AND_INVISIBILITY_OK");
+
+            // 11. MCC hunger & natural regen rule check
+            if (!MatchListener.shouldCancelNaturalRegen(EntityRegainHealthEvent.RegainReason.SATIATED, false)
+                    || !MatchListener.shouldCancelNaturalRegen(EntityRegainHealthEvent.RegainReason.REGEN, false)
+                    || MatchListener.shouldCancelNaturalRegen(EntityRegainHealthEvent.RegainReason.MAGIC_REGEN, false)
+                    || MatchListener.shouldCancelNaturalRegen(EntityRegainHealthEvent.RegainReason.SATIATED, true)) {
+                throw new AssertionError("Expected MCC hunger rule to cancel SATIATED/REGEN when naturalRegeneration=false while allowing MAGIC_REGEN");
+            }
+            System.out.println("MCC_HUNGER_REGEN_OK");
         }
 
         private static Inventory createInventoryProxy(
@@ -862,6 +1117,7 @@ class BukkitPlatformRegressionTest {
                         case "getObjective" -> objectives.get(a[0]);
                         case "registerNewTeam" -> {
                             Set<String> entries = new HashSet<>();
+                            Map<Team.Option, Team.OptionStatus> options = new EnumMap<>(Team.Option.class);
                             org.bukkit.scoreboard.Team team = (org.bukkit.scoreboard.Team) Proxy.newProxyInstance(
                                     org.bukkit.scoreboard.Team.class.getClassLoader(),
                                     new Class<?>[]{org.bukkit.scoreboard.Team.class},
@@ -869,6 +1125,11 @@ class BukkitPlatformRegressionTest {
                                         case "hasEntry" -> entries.contains(ta[0]);
                                         case "addEntry" -> { entries.add((String) ta[0]); yield null; }
                                         case "removeEntry" -> entries.remove(ta[0]);
+                                        case "setOption" -> {
+                                            options.put((Team.Option) ta[0], (Team.OptionStatus) ta[1]);
+                                            yield null;
+                                        }
+                                        case "getOption" -> options.getOrDefault((Team.Option) ta[0], Team.OptionStatus.ALWAYS);
                                         default -> null;
                                     }
                             );
@@ -894,15 +1155,96 @@ class BukkitPlatformRegressionTest {
                 List<Runnable> deferredEntityTasks,
                 AtomicBoolean pluginEnabled
         ) {
+            return newPlayerProxy(uuid, name, world, playerBoards, mainBoard, openViews,
+                    tabResetCalls, runForEntityCount, deferEntityTasks, deferredEntityTasks, pluginEnabled, null);
+        }
+
+        private static Player newPlayerProxy(
+                UUID uuid,
+                String name,
+                World world,
+                Map<UUID, Scoreboard> playerBoards,
+                Scoreboard mainBoard,
+                Map<UUID, InventoryView> openViews,
+                List<String> tabResetCalls,
+                AtomicInteger runForEntityCount,
+                AtomicBoolean deferEntityTasks,
+                List<Runnable> deferredEntityTasks,
+                AtomicBoolean pluginEnabled,
+                Map<UUID, Map<UUID, Map<EquipmentSlot, ItemStack>>> equipmentSent
+        ) {
             playerBoards.put(uuid, mainBoard);
             Location loc = new Location(world, 0, 65, 0);
+            ItemStack[] storage = new ItemStack[36];
+            ItemStack[] armor = new ItemStack[4];
+            ItemStack[] offhand = new ItemStack[]{new StubItemStack(Material.AIR)};
+            int[] heldSlot = new int[]{0};
             PlayerInventory inv = (PlayerInventory) Proxy.newProxyInstance(
                     PlayerInventory.class.getClassLoader(),
                     new Class<?>[]{PlayerInventory.class},
                     (p, m, a) -> switch (m.getName()) {
-                        case "getStorageContents" -> new ItemStack[36];
-                        case "getArmorContents" -> new ItemStack[4];
-                        case "getItemInOffHand" -> new StubItemStack(Material.AIR);
+                        case "clear" -> {
+                            Arrays.fill(storage, null);
+                            Arrays.fill(armor, null);
+                            offhand[0] = new StubItemStack(Material.AIR);
+                            yield null;
+                        }
+                        case "getStorageContents" -> storage;
+                        case "setStorageContents" -> {
+                            ItemStack[] incoming = (ItemStack[]) a[0];
+                            Arrays.fill(storage, null);
+                            for (int i = 0; i < Math.min(storage.length, incoming.length); i++) {
+                                storage[i] = incoming[i];
+                            }
+                            yield null;
+                        }
+                        case "getArmorContents" -> armor;
+                        case "setArmorContents" -> {
+                            ItemStack[] incoming = (ItemStack[]) a[0];
+                            Arrays.fill(armor, null);
+                            for (int i = 0; i < Math.min(armor.length, incoming.length); i++) {
+                                armor[i] = incoming[i];
+                            }
+                            yield null;
+                        }
+                        case "setHelmet" -> { armor[3] = (ItemStack) a[0]; yield null; }
+                        case "getHelmet" -> armor[3];
+                        case "setChestplate" -> { armor[2] = (ItemStack) a[0]; yield null; }
+                        case "getChestplate" -> armor[2];
+                        case "setLeggings" -> { armor[1] = (ItemStack) a[0]; yield null; }
+                        case "getLeggings" -> armor[1];
+                        case "setBoots" -> { armor[0] = (ItemStack) a[0]; yield null; }
+                        case "getBoots" -> armor[0];
+                        case "setItem" -> {
+                            int slot = (int) a[0];
+                            if (slot >= 0 && slot < storage.length) {
+                                storage[slot] = (ItemStack) a[1];
+                            }
+                            yield null;
+                        }
+                        case "getItem" -> {
+                            int slot = (int) a[0];
+                            yield (slot >= 0 && slot < storage.length) ? storage[slot] : null;
+                        }
+                        case "addItem" -> {
+                            ItemStack[] items = (ItemStack[]) a[0];
+                            for (ItemStack item : items) {
+                                for (int s = 0; s < storage.length; s++) {
+                                    if (storage[s] == null || storage[s].isEmpty()) {
+                                        storage[s] = item;
+                                        break;
+                                    }
+                                }
+                            }
+                            yield new HashMap<>();
+                        }
+                        case "setItemInOffHand" -> {
+                            offhand[0] = a[0] != null ? (ItemStack) a[0] : new StubItemStack(Material.AIR);
+                            yield null;
+                        }
+                        case "getItemInOffHand" -> offhand[0];
+                        case "setHeldItemSlot" -> { heldSlot[0] = (int) a[0]; yield null; }
+                        case "getHeldItemSlot" -> heldSlot[0];
                         default -> defaultPrimitive(m.getReturnType());
                     }
             );
@@ -958,6 +1300,16 @@ class BukkitPlatformRegressionTest {
                         }
                         case "sendPlayerListHeaderAndFooter", "playerListName" -> {
                             tabResetCalls.add(m.getName());
+                            yield null;
+                        }
+                        case "sendEquipmentChange" -> {
+                            if (equipmentSent != null && a != null && a.length == 2 && a[0] instanceof org.bukkit.entity.LivingEntity target) {
+                                @SuppressWarnings("unchecked")
+                                Map<EquipmentSlot, ItemStack> items = (Map<EquipmentSlot, ItemStack>) a[1];
+                                equipmentSent
+                                        .computeIfAbsent(uuid, ignored -> new HashMap<>())
+                                        .put(target.getUniqueId(), new HashMap<>(items));
+                            }
                             yield null;
                         }
                         case "openInventory" -> {

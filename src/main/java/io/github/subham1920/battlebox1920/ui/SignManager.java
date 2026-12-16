@@ -206,7 +206,7 @@ public final class SignManager {
                 int players = match != null ? match.playerCount() : 0;
                 int maxPlayers = match != null
                         ? match.maxPlayers()
-                        : io.github.subham1920.battlebox1920.arena.TeamColor.requiredTeams(arena.gameMode()).size() * configuredTeamSize;
+                        : arena.requiredTeams().size() * configuredTeamSize;
                 MatchState state = match != null ? match.state() : MatchState.WAITING;
                 statusLine = switch (state) {
                     case WAITING -> players >= maxPlayers ? "<gold>Full</gold>" : "<green>Waiting</green>";

@@ -1,9 +1,14 @@
 package io.github.subham1920.battlebox1920.game;
 
 import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
+import io.github.subham1920.battlebox1920.arena.ArenaTeamPair;
 import io.github.subham1920.battlebox1920.arena.BlockPos;
+import io.github.subham1920.battlebox1920.arena.CuboidRegion;
+import io.github.subham1920.battlebox1920.arena.SpawnPoint;
+import io.github.subham1920.battlebox1920.arena.TeamArenaData;
 import io.github.subham1920.battlebox1920.arena.TeamColor;
 import io.github.subham1920.battlebox1920.arena.reset.ArenaResetStrategy;
+import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
 import io.github.subham1920.battlebox1920.config.CenterMaterialType;
 import io.github.subham1920.battlebox1920.config.GameModeType;
 import io.github.subham1920.battlebox1920.config.ServerMode;
@@ -18,7 +23,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -304,5 +311,76 @@ class MatchLifecycleScenarioTest {
         assertEquals(MatchState.WAITING, match.state());
         assertTrue(match.canJoin());
         assertEquals(2, h.platform.restoredPlayers.size());
+    }
+
+    @Test
+    void perArenaMinPlayersRoundsAndLimeVsYellowPairWorkEndToEnd() {
+        MatchTestHarness h = new MatchTestHarness(
+                tempDir.resolve("customArena"), GameModeType.STANDALONE_4V4, ServerMode.MULTI_ARENA, 2, 1, false, false
+        );
+        Map<TeamColor, TeamArenaData> limeYellowTeams = new EnumMap<>(TeamColor.class);
+        limeYellowTeams.put(TeamColor.LIME, new TeamArenaData(new SpawnPoint(100, 65, 0, 0, 0), null));
+        limeYellowTeams.put(TeamColor.YELLOW, new TeamArenaData(new SpawnPoint(120, 65, 0, 0, 0), null));
+        ArenaDefinition customArena = new ArenaDefinition(
+                "bb2",
+                "Green vs Yellow",
+                "world",
+                false,
+                true,
+                GameModeType.STANDALONE_4V4,
+                ArenaTeamPair.LIME_VS_YELLOW,
+                CenterMaterialType.CONCRETE,
+                4,
+                3,
+                60,
+                15,
+                new SpawnPoint(110, 80, 0, 0, 0),
+                new SpawnPoint(110, 82, 0, 0, 0),
+                new CuboidRegion(new BlockPos(90, 40, -20), new BlockPos(130, 100, 20)),
+                CuboidRegion.fromCenter3x3(new BlockPos(110, 64, 0)),
+                limeYellowTeams
+        );
+
+        BattleBoxConfig cfg = BattleBoxConfig.defaults();
+        BattleBoxMatch match = new BattleBoxMatch(
+                customArena,
+                () -> cfg,
+                h.resetStrategy,
+                h.kitManager,
+                new KitLoadoutApplier(
+                        new NamespacedKey("battlebox1920", "locked_armor"),
+                        new CustomItemRegistry(),
+                        new CustomItemFactory(new CustomItemRegistry())
+                ),
+                h.statsRepository,
+                h.rejoinRegistry,
+                h.pendingSnapshots,
+                h.platform,
+                Logger.getLogger("CustomArenaScenarioTest"),
+                h.removedCallbacks::add,
+                ignored -> { }
+        );
+
+        assertEquals(4, match.totalRounds());
+        assertEquals(3, match.minPlayersToStart());
+
+        UUID p1 = UUID.randomUUID();
+        UUID p2 = UUID.randomUUID();
+        UUID p3 = UUID.randomUUID();
+        h.platform.onlinePlayers.addAll(List.of(p1, p2, p3));
+
+        match.joinPlayer(p1, "One");
+        match.joinPlayer(p2, "Two");
+        assertEquals(MatchState.WAITING, match.state(), "Should wait for minPlayers=3 before starting countdown");
+
+        assertEquals(TeamRoster.LobbyTeamResult.INVALID_TEAM, match.selectLobbyTeam(p1, TeamColor.RED));
+        assertEquals(TeamRoster.LobbyTeamResult.JOINED, match.selectLobbyTeam(p1, TeamColor.LIME));
+        assertEquals(TeamRoster.LobbyTeamResult.JOINED, match.selectLobbyTeam(p2, TeamColor.YELLOW));
+
+        match.joinPlayer(p3, "Three");
+        assertEquals(MatchState.STARTING, match.state(), "Reaching minPlayers=3 must start countdown");
+
+        match.leavePlayer(p3, "Three", false);
+        assertEquals(MatchState.WAITING, match.state(), "Dropping below minPlayers=3 cancels countdown");
     }
 }

@@ -2,9 +2,12 @@ package io.github.subham1920.battlebox1920.arena;
 
 import io.github.subham1920.battlebox1920.config.CenterMaterialType;
 import io.github.subham1920.battlebox1920.config.GameModeType;
+import org.bukkit.Material;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -139,5 +142,49 @@ class ArenaDefinitionTest {
 
         assertTrue(wholeWorld.containsBlock("bb_isle", new BlockPos(999, 120, -500)));
         assertFalse(wholeWorld.containsBlock("world", new BlockPos(0, 64, 0)));
+    }
+
+    @Test
+    void standaloneLimeVsYellowPairAndBoundedTeamCyclingWorkWithoutRedBlue() {
+        CuboidRegion bounds = new CuboidRegion(new BlockPos(100, 60, 100), new BlockPos(140, 80, 140));
+        ArenaDefinition limeYellow = ArenaDefinition.createDraft(
+                "bb2",
+                "Green vs Yellow Map",
+                "world",
+                GameModeType.STANDALONE_4V4,
+                ArenaTeamPair.LIME_VS_YELLOW,
+                CenterMaterialType.CONCRETE,
+                5,
+                4,
+                60,
+                15,
+                true,
+                false
+        ).withLobbySpawn(new SpawnPoint(120, 65, 102, 0f, 0f))
+         .withSpectatorSpawn(new SpawnPoint(120, 75, 120, 0f, 0f))
+         .withArenaBounds(bounds)
+         .withCenterRegion(CuboidRegion.fromCenter3x3(new BlockPos(120, 64, 120)))
+         .withTeamSpawn(TeamColor.LIME, new SpawnPoint(108, 65, 120, -90f, 0f))
+         .withTeamSpawn(TeamColor.YELLOW, new SpawnPoint(132, 65, 120, 90f, 0f));
+
+        assertEquals(List.of(TeamColor.LIME, TeamColor.YELLOW), limeYellow.requiredTeams());
+        assertTrue(limeYellow.validate().valid(), "Lime vs Yellow arena must validate without Red or Blue spawns");
+        assertEquals(5, limeYellow.rounds());
+        assertEquals(4, limeYellow.minPlayers());
+
+        // Bounded cycling: Red vs Blue stays within RED <-> BLUE; Lime vs Yellow stays within LIME <-> YELLOW
+        List<TeamColor> redBlue = ArenaTeamPair.RED_VS_BLUE.teamsFor(GameModeType.STANDALONE_4V4);
+        assertEquals(TeamColor.BLUE, TeamColor.RED.next(redBlue));
+        assertEquals(TeamColor.RED, TeamColor.BLUE.next(redBlue));
+        assertEquals(TeamColor.RED, TeamColor.LIME.next(redBlue));
+
+        assertEquals(TeamColor.YELLOW, TeamColor.LIME.next(limeYellow.requiredTeams()));
+        assertEquals(TeamColor.LIME, TeamColor.YELLOW.next(limeYellow.requiredTeams()));
+        assertEquals(TeamColor.LIME, TeamColor.RED.next(limeYellow.requiredTeams()));
+
+        // Floor auto-detection recognizes both LIME_* and GREEN_* materials
+        assertEquals(Optional.of(TeamColor.LIME), TeamColor.fromBlockMaterial(Material.LIME_WOOL));
+        assertEquals(Optional.of(TeamColor.LIME), TeamColor.fromBlockMaterial(Material.GREEN_WOOL));
+        assertEquals(Optional.of(TeamColor.LIME), TeamColor.fromBlockMaterial(Material.GREEN_CONCRETE));
     }
 }

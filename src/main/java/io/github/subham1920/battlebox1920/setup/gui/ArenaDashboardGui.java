@@ -5,7 +5,9 @@ import io.github.subham1920.battlebox1920.arena.ArenaManager;
 import io.github.subham1920.battlebox1920.arena.ArenaValidationResult;
 import io.github.subham1920.battlebox1920.arena.world.WorldImportManager;
 import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
+import io.github.subham1920.battlebox1920.config.GameModeType;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
+import io.github.subham1920.battlebox1920.game.BattleBoxMatch;
 import io.github.subham1920.battlebox1920.setup.ArenaSettingsDialog;
 import io.github.subham1920.battlebox1920.setup.SetupMessages;
 import io.github.subham1920.battlebox1920.setup.SetupSessionManager;
@@ -164,11 +166,18 @@ public final class ArenaDashboardGui implements SetupMenuHolder {
                 statusText = "<gray>Ready (Disabled)</gray>";
             }
 
+            BattleBoxConfig cfg = configSupplier.get();
+            String modeSummary = arena.gameMode() == GameModeType.ROUND_ROBIN_4X4
+                    ? "4x4 (All 4 Teams)"
+                    : "4v4 (" + arena.teamPair().displayName() + ")";
+            int rounds = BattleBoxMatch.resolveRoundCount(arena, cfg);
+            int minPlayers = BattleBoxMatch.resolveMinPlayers(arena, cfg);
             List<Component> lore = new ArrayList<>();
             lore.add(SetupMessages.guiText("<gray>ID:</gray> <white><id></white>", Placeholder.unparsed("id", arena.id())));
             lore.add(SetupMessages.guiText("<gray>Status:</gray> " + statusText));
             lore.add(SetupMessages.guiText("<gray>World:</gray> <white><world></white>", Placeholder.unparsed("world", arena.worldName())));
-            lore.add(SetupMessages.guiText("<gray>Mode:</gray> <aqua><mode></aqua>", Placeholder.unparsed("mode", arena.gameMode().name())));
+            lore.add(SetupMessages.guiText("<gray>Mode:</gray> <aqua>" + modeSummary + "</aqua>"));
+            lore.add(SetupMessages.guiText("<gray>Rounds / Min:</gray> <white>" + rounds + " round(s)</white> <dark_gray>|</dark_gray> <white>min " + minPlayers + "p</white>"));
             lore.add(SetupMessages.guiText("<gray>Center:</gray> <aqua><center></aqua>", Placeholder.unparsed("center", arena.centerMaterial().name())));
             lore.add(Component.empty());
             lore.add(SetupMessages.guiText("<yellow>Left-Click:</yellow> <white>Enter Setup Mode</white>"));

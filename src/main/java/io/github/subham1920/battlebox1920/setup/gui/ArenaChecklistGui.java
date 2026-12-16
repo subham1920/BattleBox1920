@@ -2,14 +2,17 @@ package io.github.subham1920.battlebox1920.setup.gui;
 
 import io.github.subham1920.battlebox1920.arena.ArenaDefinition;
 import io.github.subham1920.battlebox1920.arena.ArenaManager;
+import io.github.subham1920.battlebox1920.arena.ArenaTeamPair;
 import io.github.subham1920.battlebox1920.arena.ArenaValidationResult;
 import io.github.subham1920.battlebox1920.arena.SpawnPoint;
 import io.github.subham1920.battlebox1920.arena.SpawnProtectionChecker;
 import io.github.subham1920.battlebox1920.arena.TeamArenaData;
 import io.github.subham1920.battlebox1920.arena.TeamColor;
 import io.github.subham1920.battlebox1920.config.BattleBoxConfig;
+import io.github.subham1920.battlebox1920.config.GameModeType;
 import io.github.subham1920.battlebox1920.core.ErrorLogger;
 import io.github.subham1920.battlebox1920.core.FoliaScheduler;
+import io.github.subham1920.battlebox1920.game.BattleBoxMatch;
 import io.github.subham1920.battlebox1920.setup.ArenaSettingsDialog;
 import io.github.subham1920.battlebox1920.setup.SetupMessages;
 import io.github.subham1920.battlebox1920.setup.SetupSession;
@@ -19,6 +22,7 @@ import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -42,12 +46,16 @@ import java.util.function.Supplier;
 public final class ArenaChecklistGui implements SetupMenuHolder {
 
     private static final int SIZE = 54;
+    private static final int ROUNDS_SLOT = 38;
+    private static final int MIN_PLAYERS_SLOT = 40;
+    private static final int MODE_TEAM_PAIR_SLOT = 42;
     private static final int BACK_SLOT = 45;
     private static final int SETUP_TOOLS_SLOT = 47;
     private static final int EDIT_SETTINGS_SLOT = 49;
     private static final int SAVE_AND_TEST_SLOT = 50;
     private static final int TOGGLE_ENABLE_SLOT = 51;
     private static final int DELETE_SLOT = 53;
+    private static final int MAX_CONFIGURABLE_ROUNDS = 20;
 
     private static final int[] CHECKLIST_SLOTS = {
             10, 11, 12, 13, 14, 15, 16,
@@ -131,6 +139,9 @@ public final class ArenaChecklistGui implements SetupMenuHolder {
         }
 
         switch (slot) {
+            case ROUNDS_SLOT -> adjustRounds(event, player);
+            case MIN_PLAYERS_SLOT -> adjustMinPlayers(event, player);
+            case MODE_TEAM_PAIR_SLOT -> cycleModeAndTeams(event, player);
             case BACK_SLOT -> ArenaDashboardGui.open(player, arenaManager, setupManager, scheduler, configSupplier);
             case SETUP_TOOLS_SLOT -> {
                 player.closeInventory();
@@ -145,6 +156,107 @@ public final class ArenaChecklistGui implements SetupMenuHolder {
             case DELETE_SLOT -> DeleteConfirmGui.open(player, arena, arenaManager, setupManager, scheduler, configSupplier);
             default -> {
             }
+        }
+    }
+
+    private void adjustRounds(@NotNull InventoryClickEvent event, @NotNull Player player) {
+        BattleBoxConfig config = configSupplier.get();
+        int current = BattleBoxMatch.resolveRoundCount(arena, config);
+        int nextRounds;
+        if (event.isShiftClick()) {
+            nextRounds = 0;
+        } else if (event.isRightClick()) {
+            nextRounds = Math.max(1, current - 1);
+        } else {
+            nextRounds = Math.min(MAX_CONFIGURABLE_ROUNDS, current + 1);
+        }
+        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, event.isRightClick() ? 0.9f : 1.2f);
+        saveSettingUpdate(player, arena.withRounds(nextRounds), null);
+    }
+
+    private void adjustMinPlayers(@NotNull InventoryClickEvent event, @NotNull Player player) {
+        BattleBoxConfig config = configSupplier.get();
+        int maxPlayers = Math.max(1, arena.requiredTeams().size() * Math.max(1, config.rules().teamSize()));
+        int current = BattleBoxMatch.resolveMinPlayers(arena, config);
+        int nextMin;
+        if (event.isShiftClick()) {
+            nextMin = 0;
+        } else if (event.isRightClick()) {
+            nextMin = Math.max(1, current - 1);
+        } else {
+            nextMin = Math.min(maxPlayers, current + 1);
+        }
+        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, event.isRightClick() ? 0.9f : 1.2f);
+        saveSettingUpdate(player, arena.withMinPlayers(nextMin), null);
+    }
+
+    private void cycleModeAndTeams(@NotNull InventoryClickEvent event, @NotNull Player player) {
+        boolean reverse = event.isRightClick();
+        GameModeType nextMode;
+        ArenaTeamPair nextPair;
+        if (arena.gameMode() == GameModeType.ROUND_ROBIN_4X4) {
+            nextMode = GameModeType.STANDALONE_4V4;
+            nextPair = reverse ? ArenaTeamPair.LIME_VS_YELLOW : ArenaTeamPair.RED_VS_BLUE;
+        } else if (arena.teamPair() == ArenaTeamPair.RED_VS_BLUE) {
+            if (reverse) {
+                nextMode = GameModeType.ROUND_ROBIN_4X4;
+                nextPair = ArenaTeamPair.RED_VS_BLUE;
+            } else {
+                nextMode = GameModeType.STANDALONE_4V4;
+                nextPair = ArenaTeamPair.LIME_VS_YELLOW;
+            }
+        } else {
+            if (reverse) {
+                nextMode = GameModeType.STANDALONE_4V4;
+                nextPair = ArenaTeamPair.RED_VS_BLUE;
+            } else {
+                nextMode = GameModeType.ROUND_ROBIN_4X4;
+                nextPair = ArenaTeamPair.RED_VS_BLUE;
+            }
+        }
+
+        BattleBoxConfig config = configSupplier.get();
+        int nextMaxCap = Math.max(1, nextPair.teamsFor(nextMode).size() * Math.max(1, config.rules().teamSize()));
+        int nextMinPlayers = arena.minPlayers() > nextMaxCap ? nextMaxCap : arena.minPlayers();
+        ArenaDefinition updated = arena.withSettings(
+                arena.displayName(),
+                nextMode,
+                nextPair,
+                arena.centerMaterial(),
+                arena.rounds(),
+                nextMinPlayers,
+                arena.roundDurationSeconds(),
+                arena.kitSelectionSeconds(),
+                arena.enabled()
+        );
+        String extraNotice = null;
+        if (updated.enabled() && !updated.validate().valid()) {
+            updated = updated.withEnabled(false);
+            extraNotice = "<yellow>Arena <gold><id></gold> was disabled until all required team spawns are set.</yellow>";
+        }
+        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.15f);
+        saveSettingUpdate(player, updated, extraNotice);
+    }
+
+    private void saveSettingUpdate(
+            @NotNull Player player,
+            @NotNull ArenaDefinition updated,
+            @Nullable String noticeMini
+    ) {
+        try {
+            ArenaDefinition saved = arenaManager.save(updated);
+            setupManager.updateWorkingArenaIfActive(player, saved);
+            if (noticeMini != null) {
+                SetupMessages.send(player, noticeMini, Placeholder.unparsed("id", saved.id()));
+            }
+            open(player, saved, arenaManager, setupManager, scheduler, configSupplier);
+        } catch (IOException ex) {
+            ErrorLogger.global().logAndNotify(
+                    player,
+                    "updating settings for arena " + arena.id(),
+                    "Failed to save arena changes.",
+                    ex
+            );
         }
     }
 
@@ -238,7 +350,7 @@ public final class ArenaChecklistGui implements SetupMenuHolder {
         addTeleportItem(29, Material.ENDER_EYE, "<light_purple>Teleport: Spectator Spawn</light_purple>", arena.spectatorSpawn());
 
         int teamSlot = 31;
-        for (TeamColor color : TeamColor.requiredTeams(arena.gameMode())) {
+        for (TeamColor color : arena.requiredTeams()) {
             TeamArenaData data = arena.teams().get(color);
             SpawnPoint spawn = data != null ? data.spawn() : null;
             addTeleportItem(
@@ -248,6 +360,58 @@ public final class ArenaChecklistGui implements SetupMenuHolder {
                     spawn
             );
         }
+
+        BattleBoxConfig config = configSupplier.get();
+        int effectiveRounds = BattleBoxMatch.resolveRoundCount(arena, config);
+        String roundsSource = arena.rounds() > 0 ? "<aqua>Custom</aqua>" : "<gray>Mode Default</gray>";
+        inventory.setItem(ROUNDS_SLOT, simpleItem(
+                Material.CLOCK,
+                "<gold><bold>Match Rounds:</bold></gold> <white>" + effectiveRounds + "</white>",
+                List.of(
+                        "<gray>Source:</gray> " + roundsSource,
+                        "",
+                        "<green>Left-Click:</green> <white>+1 Round</white>",
+                        "<red>Right-Click:</red> <white>-1 Round</white>",
+                        "<yellow>Shift-Click:</yellow> <white>Reset to Default</white>"
+                )
+        ));
+
+        int maxCap = Math.max(1, arena.requiredTeams().size() * Math.max(1, config.rules().teamSize()));
+        int effectiveMin = BattleBoxMatch.resolveMinPlayers(arena, config);
+        String minSource = arena.minPlayers() > 0 ? "<aqua>Custom</aqua>" : "<gray>Config Default</gray>";
+        List<String> minLore = new ArrayList<>();
+        minLore.add("<gray>Capacity:</gray> <white>" + effectiveMin + "/" + maxCap + " players</white>");
+        minLore.add("<gray>Source:</gray> " + minSource);
+        if (effectiveMin == 1) {
+            minLore.add("<yellow>Note: 1 player triggers solo countdown!</yellow>");
+        }
+        minLore.add("");
+        minLore.add("<green>Left-Click:</green> <white>+1 Player</white>");
+        minLore.add("<red>Right-Click:</red> <white>-1 Player</white>");
+        minLore.add("<yellow>Shift-Click:</yellow> <white>Reset to Default</white>");
+        inventory.setItem(MIN_PLAYERS_SLOT, simpleItem(
+                Material.BELL,
+                "<yellow><bold>Min Players to Start:</bold></yellow> <white>" + effectiveMin + "</white>",
+                minLore
+        ));
+
+        String modeDisplay = arena.gameMode() == GameModeType.ROUND_ROBIN_4X4
+                ? "<light_purple>4x4 Round-Robin (4 Teams)</light_purple>"
+                : "<aqua>4v4 " + arena.teamPair().displayName() + "</aqua>";
+        Material modeIcon = arena.gameMode() == GameModeType.ROUND_ROBIN_4X4
+                ? Material.NETHER_STAR
+                : arena.requiredTeams().getFirst().woolMaterial();
+        inventory.setItem(MODE_TEAM_PAIR_SLOT, simpleItem(
+                modeIcon,
+                "<aqua><bold>Mode & Teams:</bold></aqua> " + modeDisplay,
+                List.of(
+                        "<gray>Active Teams:</gray> <white>" + arena.requiredTeams().size() + "</white>",
+                        "<gray>Same-world 2nd map tip:</gray>",
+                        "<gray>Set <white>4v4 Lime (Green) vs Yellow</white> + Bounds Wand.</gray>",
+                        "",
+                        "<yellow>Click:</yellow> <white>Cycle Mode / Team Pair</white>"
+                )
+        ));
 
         inventory.setItem(BACK_SLOT, simpleItem(Material.ARROW, "<yellow>← Back to Dashboard</yellow>", List.of()));
         SpawnProtectionChecker.checkArena(arena).ifPresent(report -> inventory.setItem(4, simpleItem(
@@ -269,7 +433,7 @@ public final class ArenaChecklistGui implements SetupMenuHolder {
         inventory.setItem(EDIT_SETTINGS_SLOT, simpleItem(
                 Material.COMPARATOR,
                 "<aqua><bold>Edit Arena Settings</bold></aqua>",
-                List.of("<gray>Opens Paper native Dialog form</gray>", "<gray>for mode, center, timers, etc.</gray>")
+                List.of("<gray>Opens Paper native Dialog form</gray>", "<gray>for rounds, min players, mode, teams, timers.</gray>")
         ));
 
         if (validation.valid()) {

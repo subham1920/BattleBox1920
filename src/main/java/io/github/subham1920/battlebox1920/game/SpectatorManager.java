@@ -76,7 +76,8 @@ public final class SpectatorManager {
         double maxHealth = maxAttr != null ? maxAttr.getValue() : 20.0;
         spectator.setHealth(maxHealth);
         spectator.setFoodLevel(20);
-        spectator.setSaturation(20.0f);
+        spectator.setSaturation(0.0f);
+        spectator.setExhaustion(0.0f);
         spectator.setAbsorptionAmount(0.0);
         spectator.setArrowsInBody(0);
         spectator.setGlowing(false);

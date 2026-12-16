@@ -13,12 +13,14 @@ import io.github.subham1920.battlebox1920.setup.SetupMessages;
 import io.github.subham1920.battlebox1920.ui.ArenaSelectorGui;
 import io.github.subham1920.battlebox1920.ui.MatchHotbarItemType;
 import io.github.subham1920.battlebox1920.ui.MatchHotbarItems;
+import io.github.subham1920.battlebox1920.ui.MatchTabManager;
 import io.github.subham1920.battlebox1920.ui.SpectatorTeleporterGui;
 import io.github.subham1920.battlebox1920.ui.StatsGui;
 import io.github.subham1920.battlebox1920.ui.TeamSelectorGui;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
+import org.bukkit.damage.DamageType;
 import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
@@ -32,6 +34,8 @@ import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.entity.EntityPotionEffectEvent;
+import org.bukkit.event.entity.EntityRegainHealthEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
@@ -44,12 +48,14 @@ import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractAtEntityEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.potion.PotionEffectType;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -155,6 +161,14 @@ public final class MatchListener implements Listener {
                     ));
                 }
             }, null);
+        }
+
+        if (ArmorVisibilityManager.hasInvisibility(victim)) {
+            scheduler.runForEntityDelayed(victim, () -> {
+                if (victim.isOnline()) {
+                    match.syncArmorVisibility(victim.getUniqueId());
+                }
+            }, null, 1L);
         }
     }
 
@@ -287,6 +301,70 @@ public final class MatchListener implements Listener {
                 && matchManager.matchForPlayer(player.getUniqueId()).isPresent()) {
             event.setCancelled(true);
             player.setFoodLevel(20);
+            player.setSaturation(0.0f);
+            player.setExhaustion(0.0f);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onEntityRegainHealth(@NotNull EntityRegainHealthEvent event) {
+        if (!(event.getEntity() instanceof Player player)) {
+            return;
+        }
+        if (matchManager.matchForPlayer(player.getUniqueId()).isEmpty()) {
+            return;
+        }
+        if (shouldCancelNaturalRegen(
+                event.getRegainReason(),
+                matchManager.configSupplier().get().rules().naturalRegeneration())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onEntityPotionEffect(@NotNull EntityPotionEffectEvent event) {
+        if (!(event.getEntity() instanceof Player player)) {
+            return;
+        }
+        BattleBoxMatch match = matchManager.matchForPlayer(player.getUniqueId()).orElse(null);
+        if (match == null) {
+            return;
+        }
+        PotionEffectType modified = event.getModifiedType();
+        String effectKey = modified.getKey().getKey();
+        EntityPotionEffectEvent.Action action = event.getAction();
+        boolean addedOrUpdated = action == EntityPotionEffectEvent.Action.ADDED
+                || action == EntityPotionEffectEvent.Action.CHANGED;
+
+        if ("blindness".equals(effectKey)) {
+            match.syncBlindnessNametags(player.getUniqueId(), addedOrUpdated);
+            scheduler.runForEntityDelayed(player, () -> {
+                if (player.isOnline()) {
+                    match.syncBlindnessNametags(player.getUniqueId(), MatchTabManager.hasBlindness(player));
+                }
+            }, null, 1L);
+        } else if ("invisibility".equals(effectKey)) {
+            if (addedOrUpdated) {
+                match.syncArmorVisibility(player.getUniqueId());
+            }
+            scheduler.runForEntityDelayed(player, () -> {
+                if (player.isOnline()) {
+                    match.syncArmorVisibility(player.getUniqueId());
+                }
+            }, null, 1L);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPlayerItemHeld(@NotNull PlayerItemHeldEvent event) {
+        Player player = event.getPlayer();
+        BattleBoxMatch match = matchManager.matchForPlayer(player.getUniqueId()).orElse(null);
+        if (match != null && ArmorVisibilityManager.hasInvisibility(player)) {
+            scheduler.runForEntityDelayed(player, () -> {
+                if (player.isOnline()) {
+                    match.syncArmorVisibility(player.getUniqueId());
+                }
+            }, null, 1L);
         }
     }
 
@@ -332,8 +410,19 @@ public final class MatchListener implements Listener {
     public void onSwapHandItems(@NotNull PlayerSwapHandItemsEvent event) {
         Player player = event.getPlayer();
         BattleBoxMatch match = matchManager.matchForPlayer(player.getUniqueId()).orElse(null);
-        if (match != null && (match.isSpectating(player.getUniqueId()) || match.state() != MatchState.ACTIVE)) {
+        if (match == null) {
+            return;
+        }
+        if (match.isSpectating(player.getUniqueId()) || match.state() != MatchState.ACTIVE) {
             event.setCancelled(true);
+            return;
+        }
+        if (ArmorVisibilityManager.hasInvisibility(player)) {
+            scheduler.runForEntityDelayed(player, () -> {
+                if (player.isOnline()) {
+                    match.syncArmorVisibility(player.getUniqueId());
+                }
+            }, null, 1L);
         }
     }
 
@@ -461,12 +550,27 @@ public final class MatchListener implements Listener {
         }
     }
 
+    static boolean shouldCancelNaturalRegen(
+            @NotNull EntityRegainHealthEvent.RegainReason reason,
+            boolean naturalRegenerationAllowed
+    ) {
+        if (naturalRegenerationAllowed) {
+            return false;
+        }
+        return reason == EntityRegainHealthEvent.RegainReason.SATIATED
+                || reason == EntityRegainHealthEvent.RegainReason.REGEN
+                || reason == EntityRegainHealthEvent.RegainReason.EATING;
+    }
+
     private static boolean isDirectSpectatorHit(@NotNull EntityDamageEvent event) {
+        if (event.getDamageSource().getDamageType() == DamageType.MAGIC
+                || event.getCause() == EntityDamageEvent.DamageCause.MAGIC) {
+            return false;
+        }
         if (event instanceof EntityDamageByEntityEvent byEntity) {
             return byEntity.getDamager() instanceof Player;
         }
-        return !event.getDamageSource().isIndirect()
-                && event.getCause() != EntityDamageEvent.DamageCause.MAGIC;
+        return !event.getDamageSource().isIndirect();
     }
 
     private static @Nullable UUID resolveAttackerUuid(@NotNull EntityDamageEvent event) {

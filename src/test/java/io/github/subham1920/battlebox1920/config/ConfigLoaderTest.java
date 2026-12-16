@@ -25,6 +25,7 @@ class ConfigLoaderTest {
         assertEquals(ServerMode.MULTI_ARENA, loaded.serverMode());
         assertEquals(GameModeType.ROUND_ROBIN_4X4, loaded.gameMode());
         assertEquals(4, loaded.rules().teamSize());
+        assertEquals(2, loaded.rules().minPlayers());
         assertEquals(3, loaded.rules().rounds());
         assertEquals(60, loaded.rules().roundDurationSeconds());
         assertEquals(15, loaded.rules().kitSelectionSeconds());
@@ -34,6 +35,7 @@ class ConfigLoaderTest {
         assertEquals(CenterMaterialType.CONCRETE, loaded.rules().defaultCenterMaterial());
         assertFalse(loaded.rules().endRoundOnTeamWipe());
         assertFalse(loaded.rules().fallDamage());
+        assertFalse(loaded.rules().naturalRegeneration());
         assertEquals(ArenaResetStrategyType.IN_PLACE, loaded.arenaReset().strategy());
         assertEquals(StorageType.SQLITE, loaded.storage().type());
         assertEquals("localhost", loaded.storage().host());
@@ -55,6 +57,8 @@ class ConfigLoaderTest {
         yaml.set("server-mode", "INVALID_MODE");
         yaml.set("game-mode", "standalone_4v4");
         yaml.set("rules.team-size", -2);
+        yaml.set("rules.min-players", 4);
+        yaml.set("rules.natural-regeneration", true);
         yaml.set("rules.default-center-material", "wool");
         yaml.set("arena-reset.strategy", "slime");
         yaml.set("storage.type", "postgresql");
@@ -69,6 +73,8 @@ class ConfigLoaderTest {
         assertEquals(ServerMode.MULTI_ARENA, loaded.serverMode());
         assertEquals(GameModeType.STANDALONE_4V4, loaded.gameMode());
         assertEquals(4, loaded.rules().teamSize());
+        assertEquals(4, loaded.rules().minPlayers());
+        assertTrue(loaded.rules().naturalRegeneration());
         assertEquals(CenterMaterialType.WOOL, loaded.rules().defaultCenterMaterial());
         assertTrue(loaded.rules().endRoundOnTeamWipe());
         assertTrue(loaded.rules().fallDamage());

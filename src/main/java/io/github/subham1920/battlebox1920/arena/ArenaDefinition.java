@@ -22,7 +22,10 @@ public record ArenaDefinition(
         boolean wholeWorld,
         boolean enabled,
         @NotNull GameModeType gameMode,
+        @NotNull ArenaTeamPair teamPair,
         @NotNull CenterMaterialType centerMaterial,
+        int rounds,
+        int minPlayers,
         int roundDurationSeconds,
         int kitSelectionSeconds,
         @Nullable SpawnPoint lobbySpawn,
@@ -36,11 +39,51 @@ public record ArenaDefinition(
         Objects.requireNonNull(displayName, "displayName");
         Objects.requireNonNull(worldName, "worldName");
         Objects.requireNonNull(gameMode, "gameMode");
+        Objects.requireNonNull(teamPair, "teamPair");
         Objects.requireNonNull(centerMaterial, "centerMaterial");
         Objects.requireNonNull(teams, "teams");
+        rounds = Math.max(0, rounds);
+        minPlayers = Math.max(0, minPlayers);
         EnumMap<TeamColor, TeamArenaData> copy = new EnumMap<>(TeamColor.class);
         copy.putAll(teams);
         teams = Collections.unmodifiableMap(copy);
+    }
+
+    public ArenaDefinition(
+            @NotNull String id,
+            @NotNull String displayName,
+            @NotNull String worldName,
+            boolean wholeWorld,
+            boolean enabled,
+            @NotNull GameModeType gameMode,
+            @NotNull CenterMaterialType centerMaterial,
+            int roundDurationSeconds,
+            int kitSelectionSeconds,
+            @Nullable SpawnPoint lobbySpawn,
+            @Nullable SpawnPoint spectatorSpawn,
+            @Nullable CuboidRegion arenaBounds,
+            @Nullable CuboidRegion centerRegion,
+            @NotNull Map<TeamColor, TeamArenaData> teams
+    ) {
+        this(
+                id,
+                displayName,
+                worldName,
+                wholeWorld,
+                enabled,
+                gameMode,
+                ArenaTeamPair.RED_VS_BLUE,
+                centerMaterial,
+                0,
+                0,
+                roundDurationSeconds,
+                kitSelectionSeconds,
+                lobbySpawn,
+                spectatorSpawn,
+                arenaBounds,
+                centerRegion,
+                teams
+        );
     }
 
     public ArenaDefinition(
@@ -65,7 +108,10 @@ public record ArenaDefinition(
                 false,
                 enabled,
                 gameMode,
+                ArenaTeamPair.RED_VS_BLUE,
                 centerMaterial,
+                0,
+                0,
                 roundDurationSeconds,
                 kitSelectionSeconds,
                 lobbySpawn,
@@ -103,6 +149,24 @@ public record ArenaDefinition(
             boolean enabled,
             boolean wholeWorld
     ) {
+        return createDraft(id, displayName, worldName, gameMode, ArenaTeamPair.RED_VS_BLUE, centerMaterial,
+                0, 0, roundDurationSeconds, kitSelectionSeconds, enabled, wholeWorld);
+    }
+
+    public static @NotNull ArenaDefinition createDraft(
+            @NotNull String id,
+            @NotNull String displayName,
+            @NotNull String worldName,
+            @NotNull GameModeType gameMode,
+            @NotNull ArenaTeamPair teamPair,
+            @NotNull CenterMaterialType centerMaterial,
+            int rounds,
+            int minPlayers,
+            int roundDurationSeconds,
+            int kitSelectionSeconds,
+            boolean enabled,
+            boolean wholeWorld
+    ) {
         return new ArenaDefinition(
                 id,
                 displayName,
@@ -110,7 +174,10 @@ public record ArenaDefinition(
                 wholeWorld,
                 enabled,
                 gameMode,
+                teamPair,
                 centerMaterial,
+                Math.max(0, rounds),
+                Math.max(0, minPlayers),
                 Math.max(10, roundDurationSeconds),
                 Math.max(5, kitSelectionSeconds),
                 null,
@@ -119,6 +186,10 @@ public record ArenaDefinition(
                 null,
                 Map.of()
         );
+    }
+
+    public @NotNull List<TeamColor> requiredTeams() {
+        return teamPair.teamsFor(gameMode);
     }
 
     /**
@@ -184,7 +255,7 @@ public record ArenaDefinition(
                 centerDetail
         ));
 
-        for (TeamColor color : TeamColor.requiredTeams(gameMode)) {
+        for (TeamColor color : requiredTeams()) {
             TeamArenaData data = teams.get(color);
             boolean hasSpawn = data != null && data.spawn() != null;
             String detail = hasSpawn ? formatPos(data.spawn()) : "Spawn not set";
@@ -235,6 +306,30 @@ public record ArenaDefinition(
             int kitSelectionSeconds,
             boolean enabled
     ) {
+        return withSettings(
+                displayName,
+                gameMode,
+                teamPair,
+                centerMaterial,
+                rounds,
+                minPlayers,
+                roundDurationSeconds,
+                kitSelectionSeconds,
+                enabled
+        );
+    }
+
+    public @NotNull ArenaDefinition withSettings(
+            @NotNull String displayName,
+            @NotNull GameModeType gameMode,
+            @NotNull ArenaTeamPair teamPair,
+            @NotNull CenterMaterialType centerMaterial,
+            int rounds,
+            int minPlayers,
+            int roundDurationSeconds,
+            int kitSelectionSeconds,
+            boolean enabled
+    ) {
         return new ArenaDefinition(
                 id,
                 displayName,
@@ -242,7 +337,10 @@ public record ArenaDefinition(
                 wholeWorld,
                 enabled,
                 gameMode,
+                teamPair,
                 centerMaterial,
+                rounds,
+                minPlayers,
                 roundDurationSeconds,
                 kitSelectionSeconds,
                 lobbySpawn,
@@ -253,58 +351,82 @@ public record ArenaDefinition(
         );
     }
 
+    public @NotNull ArenaDefinition withTeamPair(@NotNull ArenaTeamPair teamPair) {
+        return new ArenaDefinition(
+                id, displayName, worldName, wholeWorld, enabled, gameMode, teamPair, centerMaterial,
+                rounds, minPlayers, roundDurationSeconds, kitSelectionSeconds, lobbySpawn, spectatorSpawn,
+                arenaBounds, centerRegion, teams
+        );
+    }
+
+    public @NotNull ArenaDefinition withRounds(int rounds) {
+        return new ArenaDefinition(
+                id, displayName, worldName, wholeWorld, enabled, gameMode, teamPair, centerMaterial,
+                rounds, minPlayers, roundDurationSeconds, kitSelectionSeconds, lobbySpawn, spectatorSpawn,
+                arenaBounds, centerRegion, teams
+        );
+    }
+
+    public @NotNull ArenaDefinition withMinPlayers(int minPlayers) {
+        return new ArenaDefinition(
+                id, displayName, worldName, wholeWorld, enabled, gameMode, teamPair, centerMaterial,
+                rounds, minPlayers, roundDurationSeconds, kitSelectionSeconds, lobbySpawn, spectatorSpawn,
+                arenaBounds, centerRegion, teams
+        );
+    }
+
     public @NotNull ArenaDefinition withWholeWorld(boolean wholeWorld) {
         return new ArenaDefinition(
-                id, displayName, worldName, wholeWorld, enabled, gameMode, centerMaterial,
-                roundDurationSeconds, kitSelectionSeconds, lobbySpawn, spectatorSpawn,
+                id, displayName, worldName, wholeWorld, enabled, gameMode, teamPair, centerMaterial,
+                rounds, minPlayers, roundDurationSeconds, kitSelectionSeconds, lobbySpawn, spectatorSpawn,
                 arenaBounds, centerRegion, teams
         );
     }
 
     public @NotNull ArenaDefinition withWorldName(@NotNull String worldName) {
         return new ArenaDefinition(
-                id, displayName, worldName, wholeWorld, enabled, gameMode, centerMaterial,
-                roundDurationSeconds, kitSelectionSeconds, lobbySpawn, spectatorSpawn,
+                id, displayName, worldName, wholeWorld, enabled, gameMode, teamPair, centerMaterial,
+                rounds, minPlayers, roundDurationSeconds, kitSelectionSeconds, lobbySpawn, spectatorSpawn,
                 arenaBounds, centerRegion, teams
         );
     }
 
     public @NotNull ArenaDefinition withEnabled(boolean enabled) {
         return new ArenaDefinition(
-                id, displayName, worldName, wholeWorld, enabled, gameMode, centerMaterial,
-                roundDurationSeconds, kitSelectionSeconds, lobbySpawn, spectatorSpawn,
+                id, displayName, worldName, wholeWorld, enabled, gameMode, teamPair, centerMaterial,
+                rounds, minPlayers, roundDurationSeconds, kitSelectionSeconds, lobbySpawn, spectatorSpawn,
                 arenaBounds, centerRegion, teams
         );
     }
 
     public @NotNull ArenaDefinition withLobbySpawn(@Nullable SpawnPoint lobbySpawn) {
         return new ArenaDefinition(
-                id, displayName, worldName, wholeWorld, enabled, gameMode, centerMaterial,
-                roundDurationSeconds, kitSelectionSeconds, lobbySpawn, spectatorSpawn,
+                id, displayName, worldName, wholeWorld, enabled, gameMode, teamPair, centerMaterial,
+                rounds, minPlayers, roundDurationSeconds, kitSelectionSeconds, lobbySpawn, spectatorSpawn,
                 arenaBounds, centerRegion, teams
         );
     }
 
     public @NotNull ArenaDefinition withSpectatorSpawn(@Nullable SpawnPoint spectatorSpawn) {
         return new ArenaDefinition(
-                id, displayName, worldName, wholeWorld, enabled, gameMode, centerMaterial,
-                roundDurationSeconds, kitSelectionSeconds, lobbySpawn, spectatorSpawn,
+                id, displayName, worldName, wholeWorld, enabled, gameMode, teamPair, centerMaterial,
+                rounds, minPlayers, roundDurationSeconds, kitSelectionSeconds, lobbySpawn, spectatorSpawn,
                 arenaBounds, centerRegion, teams
         );
     }
 
     public @NotNull ArenaDefinition withArenaBounds(@Nullable CuboidRegion arenaBounds) {
         return new ArenaDefinition(
-                id, displayName, worldName, wholeWorld, enabled, gameMode, centerMaterial,
-                roundDurationSeconds, kitSelectionSeconds, lobbySpawn, spectatorSpawn,
+                id, displayName, worldName, wholeWorld, enabled, gameMode, teamPair, centerMaterial,
+                rounds, minPlayers, roundDurationSeconds, kitSelectionSeconds, lobbySpawn, spectatorSpawn,
                 arenaBounds, centerRegion, teams
         );
     }
 
     public @NotNull ArenaDefinition withCenterRegion(@Nullable CuboidRegion centerRegion) {
         return new ArenaDefinition(
-                id, displayName, worldName, wholeWorld, enabled, gameMode, centerMaterial,
-                roundDurationSeconds, kitSelectionSeconds, lobbySpawn, spectatorSpawn,
+                id, displayName, worldName, wholeWorld, enabled, gameMode, teamPair, centerMaterial,
+                rounds, minPlayers, roundDurationSeconds, kitSelectionSeconds, lobbySpawn, spectatorSpawn,
                 arenaBounds, centerRegion, teams
         );
     }
@@ -315,8 +437,8 @@ public record ArenaDefinition(
         TeamArenaData existing = updated.getOrDefault(color, new TeamArenaData(null, null));
         updated.put(color, existing.withSpawn(spawn));
         return new ArenaDefinition(
-                id, displayName, worldName, wholeWorld, enabled, gameMode, centerMaterial,
-                roundDurationSeconds, kitSelectionSeconds, lobbySpawn, spectatorSpawn,
+                id, displayName, worldName, wholeWorld, enabled, gameMode, teamPair, centerMaterial,
+                rounds, minPlayers, roundDurationSeconds, kitSelectionSeconds, lobbySpawn, spectatorSpawn,
                 arenaBounds, centerRegion, updated
         );
     }
@@ -327,8 +449,8 @@ public record ArenaDefinition(
         TeamArenaData existing = updated.getOrDefault(color, new TeamArenaData(null, null));
         updated.put(color, existing.withGateRegion(gateRegion));
         return new ArenaDefinition(
-                id, displayName, worldName, wholeWorld, enabled, gameMode, centerMaterial,
-                roundDurationSeconds, kitSelectionSeconds, lobbySpawn, spectatorSpawn,
+                id, displayName, worldName, wholeWorld, enabled, gameMode, teamPair, centerMaterial,
+                rounds, minPlayers, roundDurationSeconds, kitSelectionSeconds, lobbySpawn, spectatorSpawn,
                 arenaBounds, centerRegion, updated
         );
     }

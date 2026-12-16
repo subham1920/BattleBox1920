@@ -57,7 +57,7 @@ class CustomItemRegistryTest {
         assertEquals(CustomItemType.TIMED_ORB, timedHarming.type());
         assertEquals(44, timedHarming.fuseTicks());
         assertEquals(3.5, timedHarming.radius());
-        assertEquals(12.0, timedHarming.directAmount());
+        assertEquals(8.0, timedHarming.directAmount());
 
         CustomItemDefinition quickBlind = registry.find("QUICK_TIMED_ORB_BLINDNESS").orElseThrow();
         assertEquals(CustomItemType.TIMED_ORB, quickBlind.type());

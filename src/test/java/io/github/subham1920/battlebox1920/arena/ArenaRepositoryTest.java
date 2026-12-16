@@ -29,9 +29,13 @@ class ArenaRepositoryTest {
                 "canal_clash",
                 "Canal Clash",
                 "battlebox_world",
+                false,
                 true,
                 GameModeType.ROUND_ROBIN_4X4,
+                ArenaTeamPair.RED_VS_BLUE,
                 CenterMaterialType.WOOL,
+                4,
+                6,
                 90,
                 20,
                 new SpawnPoint(0.5, 66.0, -32.5, 0.0f, 0.0f),
@@ -70,6 +74,9 @@ class ArenaRepositoryTest {
         assertEquals(original.worldName(), loaded.worldName());
         assertEquals(original.enabled(), loaded.enabled());
         assertEquals(original.gameMode(), loaded.gameMode());
+        assertEquals(original.teamPair(), loaded.teamPair());
+        assertEquals(original.rounds(), loaded.rounds());
+        assertEquals(original.minPlayers(), loaded.minPlayers());
         assertEquals(original.centerMaterial(), loaded.centerMaterial());
         assertEquals(original.roundDurationSeconds(), loaded.roundDurationSeconds());
         assertEquals(original.kitSelectionSeconds(), loaded.kitSelectionSeconds());
