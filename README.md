@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/subham1920/BattleBox1920/main/assets/logo.png" alt="BattleBox1920 Logo" width="220"/>
+  <img src="https://raw.githubusercontent.com/subham1920/BattleBox1920/main/assets/logo.png" alt="BattleBox1920 Logo" width="200"/>
 </p>
 
 # BattleBox1920
@@ -11,17 +11,60 @@
 [![GitHub Issues](https://img.shields.io/github/issues/subham1920/BattleBox1920)](https://github.com/subham1920/BattleBox1920/issues)
 [![bStats](https://img.shields.io/badge/bStats-35914-blue)](https://bstats.org/plugin/bukkit/BattleBox1920/35914)
 
-An open-source, **Folia-safe** Paper/Purpur Minecraft minigame plugin recreating **MCC Island Battle Box** using pure vanilla visuals (no resource pack required), Adventure/MiniMessage formatting, and modern Paper APIs (`26.1`–`26.3`).
-
-> **Found a bug or have a suggestion?** Please open an issue on **[GitHub Issues](https://github.com/subham1920/BattleBox1920/issues/new/choose)** using our Bug Report or Feature Suggestion templates so we can track and fix it quickly!
-
 <p align="center">
   <a href="https://realisticnode.com">
-    <img src="https://raw.githubusercontent.com/subham1920/BattleBox1920/main/assets/AFK_837x80_completo.webp" alt="RealisticNode Minecraft Hosting - 10% OFF with promo code AFK" width="837"/>
+    <img src="https://raw.githubusercontent.com/subham1920/BattleBox1920/main/assets/AFK.webp" alt="Rent a Minecraft Server on RealisticNode - 10% OFF with code AFK" width="720"/>
   </a>
 </p>
 
-> **Hosting Partner:** Launch your Minecraft server on **[RealisticNode](https://realisticnode.com)** and use code **`AFK`** for **10% OFF** *(partner link — supports BattleBox1920 at no extra cost to you)*.
+## What is BattleBox1920?
+
+**BattleBox1920** brings the fast-paced **MCC Island Battle Box** minigame right to your Minecraft server (**Paper, Purpur, and Folia `26.1`–`26.3`**) with **zero resource packs required**.
+
+Each match pits **2 teams (`4v4`)** or **4 teams (`4x4` Round-Robin)** head-to-head across action-packed rounds:
+1. **Pick a Team & Kit:** Before each round begins, choose one of **6 unique kits** — only one player per team can claim each kit!
+2. **Wait for the Gates to Drop:** When the glass barriers open, rush the center pit or flank the enemy team.
+3. **Capture the 3×3 Center or Fight:** Replace all **9 blocks** in the center pit with your team's wool or concrete (held ready in your off-hand!) for an instant round win, or hold the majority when the timer runs out.
+4. **Stay in the Action:** Eliminated players smoothly switch to flying spectators with a quick-teleport compass until the next round starts.
+
+---
+
+## Cool Features & Custom Items
+
+### 27 Unique Custom Items (No Resource Pack Needed!)
+Every special item has its **own distinct vanilla item icon** (both in your inventory and while flying through the air!) so you can tell them apart at a glance during fast fights:
+
+- **Sparks** *(Right-click for instant self-buffs, or Left-click hit enemies to debuff them)*
+  - **Speed Spark:** Gives you a quick burst of Speed II to rush middle or chase foes.
+  - **Regeneration & Healing Sparks:** Heal up mid-fight or regenerate health over time.
+  - **Absorption Spark:** Grants bonus golden Absorption hearts before a push.
+  - **Invisibility Spark:** Turns you **and your worn armor** completely invisible to enemies for a stealth flank.
+  - **Slowness, Weakness & Levitation Sparks:** Hit an enemy directly to slow them down, weaken their hits, or launch them into the air.
+- **Instant Orbs** *(Throw anywhere for an instant area splash)*
+  - **Hovering Orb (`Wind Charge`):** Pops nearby players up into the air with Levitation — great for knocking defenders off the center or high ground!
+  - **Poison, Slowness & Harming Orbs:** Splash enemies with Poison II, Slowness II, or instant magic damage.
+  - **Blindness & Glowing Orbs:** Blind nearby foes (hiding player nametags while blinded!) or highlight them through walls.
+  - **Healing, Regeneration, Speed & Cleansing Orbs:** Support your squad — burst heal, speed boost, or wipe away negative potion effects.
+- **Timed Orbs & Throwable TNT** *(Land with an expanding ring and fuse countdown before detonating!)*
+  - **Throwable TNT:** Sticks where it lands and blasts nearby enemies away with heavy damage and knockback — **without destroying any arena blocks**!
+  - **Timed Poison, Timed Blindness, Quick Blindness, Timed Hovering, Timed Glowing, Timed Harming, Timed Healing & Timed Regen Orbs:** Area control tools with clear sound and particle telegraphs so both teams can play around the fuse!
+
+### 6 Balanced Kits Out of the Box
+- **Tank:** Iron Chestplate, Golden Apple, Absorption Spark, and Slowness Spark.
+- **Sharpshooter:** Power I Bow, Arrows, 2× Hovering Orbs, and a Quick Blindness Orb.
+- **Scrapper:** Multishot + Quick Charge Crossbow, Timed Poison Orb, and Golden Apple.
+- **Flanker:** Bow, 2× Speed Sparks, 2× Invisibility Sparks, and 2× Throwable TNT.
+- **Healer:** Bow, 2× Healing Orbs, 2× Regeneration Orbs, and a Cleansing Orb.
+- **Gadgeteer:** Bow, 3× Cobwebs, Timed Poison Orb, Hovering Orb, and Timed Harming Orb.
+- Plus your **Sword is always kept ready in Slot 1**, your **Pickaxe/Shears in Slot 2**, and **64× team Concrete/Wool in your Off-Hand**!
+
+### Made for Effortless Server Setup
+- **In-Game Setup Wizard (`/bb setup`):** Clickable Chest GUIs, setup hotbar tools with live particle previews, adjustable **Rounds** & **Minimum Players**, one-click **Save & Test**, and `[BattleBox]` join signs.
+- **Multiple Maps in One World:** Supports 4-team `4x4` matches as well as **`Red vs Blue`** and **`Lime vs Yellow`** `4v4` team pairs cleanly.
+- **One-Command Map Import (`/bb import`):** Drop a world folder or `.zip` map and import it asynchronously into a void world.
+- **Complete Polish:** Live BossBars, customizable Scoreboards (`scoreboard.yml`), Tablist (`tab.yml`), Messages (`messages.yml`), Player Stats GUI (`/bb stats`), Leaderboards (`/bb top`), SQLite/MySQL/MariaDB/PostgreSQL support, PlaceholderAPI, MCC-authentic sprint hunger (Golden Apples heal normally!), and smart disconnect rejoin protection so players never get stuck with match items when a match finishes.
+
+---
 
 ## Screenshots
 
@@ -29,110 +72,61 @@ An open-source, **Folia-safe** Paper/Purpur Minecraft minigame plugin recreating
 | --- | --- |
 | ![Arena Selector GUI](https://raw.githubusercontent.com/subham1920/BattleBox1920/main/assets/gallery/arena-selector.webp) | ![Team Selector GUI and Live Sidebar HUD](https://raw.githubusercontent.com/subham1920/BattleBox1920/main/assets/gallery/team-selector.webp) |
 
-| Select Kit GUI (6 MCCI-Inspired Kits) | Gate Countdown & Cage Phase |
+| Select Kit GUI (6 MCCI Kits) | Gate Countdown & Cage Phase |
 | --- | --- |
 | ![Select Kit GUI with Distinct Custom Item Visuals](https://raw.githubusercontent.com/subham1920/BattleBox1920/main/assets/gallery/kit-selector.webp) | ![Pre-Round Team Cages and Gate Countdown](https://raw.githubusercontent.com/subham1920/BattleBox1920/main/assets/gallery/pre-round-gates.webp) |
 
-| 3×3 Center Capture & Round Win Presentation |
+| 3×3 Center Capture & Round Win |
 | --- |
 | ![3x3 Center Capture and Round Win Title](https://raw.githubusercontent.com/subham1920/BattleBox1920/main/assets/gallery/round-win-capture.webp) |
 
-## Highlights in v1.1.0
-- **Authentic MCC Island Combat & Rules:**
-  - Fast-paced rounds with team-colored concrete or wool 3×3 center capture pits (with Pickaxe/Shears tool matching and instant `9/9` full-capture win or majority tie-break), Adventure-Flight spectators, `7/9` & `8/9` capture tension alerts, bow-hit HP ActionBars, and 10-second last-damager void/kill attribution.
-  - MCC sprint hunger rules (`foodLevel = 20`, `saturation = 0.0f`, `rules.natural-regeneration: false`) keeping Golden Apples functional while preventing passive hunger healing.
-  - Sword locked cleanly into hotbar **slot 0** (held active) and **64× team Concrete/Wool in the Off-Hand**, hidden nametags during `BLINDNESS`, and packet-hidden armor while `INVISIBILITY` is active.
-- **27 Built-in Vanilla-Visual Custom Items & 6 Balanced Default Kits:**
-  - Every **Spark**, **Instant Orb**, **Timed Orb**, and **Throwable TNT** has its own **unique vanilla `Material`** (both in inventory and thrown projectile visuals) with zero resource packs required:
-    - **Sparks:** Speed, Regeneration, Invisibility (hides armor), Healing, Slowness, Weakness, Levitation, Absorption (`HONEYCOMB`).
-    - **Instant Orbs:** Speed, Harming, Healing, Regeneration, Glowing, Cleansing, **Hovering** (`WIND_CHARGE`), **Poison** (`SPIDER_EYE`), **Blindness** (`INK_SAC`), **Slowness** (`CLAY_BALL`).
-    - **Timed Orbs & Explosives:** Timed Harming, Quick Timed Blindness, Timed Blindness (`COAL`), Timed Poison (`SLIME_BALL`), Timed Hovering (`SHULKER_SHELL`), Timed Healing, Timed Regeneration, Timed Glowing (`GLOW_INK_SAC`), and non-griefing **Throwable TNT** (`TNT_BOMB` — blast damage + outward knockback with zero block destruction).
-  - **6 One-Per-Team Default Kits (`kits.yml`):** `Tank`, `Sharpshooter`, `Scrapper`, `Flanker`, `Healer`, and `Gadgeteer`.
-- **Easy Setup Wizard, World Import & Multi-Map Support:**
-  - `/bb setup` Dashboard, Paper `26.1+` native Dialog settings forms, Chest GUIs for rounds/min-players/mode toggles, live particle previews, one-click **Save & Test**, and `[BattleBox]` lobby signs (`signs.yml`).
-  - Supports **4-Team Round-Robin (`4x4`)** and **2-Team Standalone (`4v4`)** arenas — including **`RED vs BLUE`** and **`LIME vs YELLOW`** team pairs so you can run multiple maps in the same world.
-  - Built-in `/bb import <worldFolder|archive.zip> [arenaId]` for async `.zip` map imports with `VoidChunkGenerator` and Bedrock `.mcworld` detection.
-- **Disconnect Grace, Ending-Match Rejoin Protection & Storage:**
-  - `rejoin` grace tokens preserve team, kit, and score across unexpected disconnects while automatically blocking late rejoins once the final round or match is ending, restoring saved `MULTI_ARENA` snapshots via `PendingSnapshotStore`.
-  - Non-blocking SQLite (default), MySQL, MariaDB, and PostgreSQL storage (`HikariCP`), cached leaderboards, `/bb stats` GUI, customizable `messages.yml`, `scoreboard.yml`, `tab.yml`, PlaceholderAPI, bStats (`35914`), and `BattleBoxAPI`.
+---
 
-## Compatibility
-- **Minecraft:** `26.1` – `26.3`
-- **Servers:** Paper, Purpur, and Folia (`folia-supported: true`, zero NMS, zero `Bukkit.getScheduler()`)
-- **Java:** Java 25
-- **Optional Plugins:** PlaceholderAPI `2.11.6+`, AdvancedSlimePaper (`SLIME` reset strategy)
+## Quick Setup Guide
+1. Drop `BattleBox1920-1.1.0.jar` into your `plugins/` folder and start your Paper, Purpur, or Folia server (**Java 25** required).
+2. Run `/bb setup` to create an arena (or `/bb import <worldFolder|archive.zip> [arenaId]` to import a pre-built map).
+3. Use the hotbar setup tools to mark Arena Bounds, the 3×3 Center Pit, Lobby/Spectator spawns, Team Spawns, and Starting Gates.
+4. Open the Checklist item (Slot 8) to adjust **Rounds**, **Min Players**, or **Mode / Team Colors**, then click **Save & Test** to jump straight into a test match!
 
-## Installation & Arena Setup
+---
+
+## Commands & Permissions
+
+### Player Commands (`battlebox1920.play` — enabled by default)
+| Command | What It Does |
+| --- | --- |
+| `/bb` or `/bb help [player\|admin\|setup\|all]` | Opens interactive clickable command help |
+| `/bb play [4v4\|4x4]` / `/bb gui` | Opens the Arena Selector GUI |
+| `/bb list` / `/bb arenas` | Lists all arenas with live status and clickable join buttons |
+| `/bb join [arenaId\|random [4v4\|4x4]]` | Joins a specific arena or auto-picks the best waiting match |
+| `/bb leave` | Leaves your current match |
+| `/bb rejoin` | Rejoins an active match if you disconnected within the grace period |
+| `/bb kit` | Opens the Kit Selector menu during kit selection |
+| `/bb stats [player]` | Opens your (or another player's) Battle Box stats menu |
+| `/bb top [points\|kills\|wins\|round_wins\|wool]` | Shows the top-10 leaderboard |
+
+### Admin Commands (`battlebox1920.admin` — OP by default)
+| Command | What It Does |
+| --- | --- |
+| `/bb setup [arenaId\|save\|exit]` | Opens the Setup Dashboard or manages an arena setup session |
+| `/bb import <worldFolder\|archive.zip> [arenaId]` | Imports a Java world folder or `.zip` map as an arena |
+| `/bb edit <arenaId>` | Jumps straight into setup mode for an arena |
+| `/bb enable <arenaId>` / `/bb disable <arenaId>` | Enables or disables an arena for players |
+| `/bb stop <arenaId>` | Safely ends a running match and restores players |
+| `/bb forcestart [arenaId]` | Starts the waiting countdown immediately |
+| `/bb giveitem <itemId> [amount]` | Gives any Spark, Orb, Timed Orb, or Throwable TNT for testing |
+| `/bb reload` | Reloads configs, messages, scoreboards, tablist, kits, and arenas |
+
+---
 
 <p align="center">
   <a href="https://realisticnode.com">
-    <img src="https://raw.githubusercontent.com/subham1920/BattleBox1920/main/assets/AFK.webp" alt="Rent a Paper/Purpur/Folia server on RealisticNode - Code AFK for 10% OFF" width="600"/>
+    <img src="https://raw.githubusercontent.com/subham1920/BattleBox1920/main/assets/AFK_837x80_completo.webp" alt="RealisticNode Minecraft Hosting - 10% OFF with promo code AFK" width="837"/>
   </a>
 </p>
 
-> **Setting up a new server?** Use promo code **`AFK`** at **[RealisticNode](https://realisticnode.com)** for **10% OFF** high-performance Paper, Purpur, and Folia hosting (Ryzen 9, NVMe SSD, DDoS protection).
-
-1. Drop `BattleBox1920-1.1.0.jar` into `plugins/` and start your server (SQLite, `config.yml`, `kits.yml`, `messages.yml`, `scoreboard.yml`, `tab.yml`, and `plugins/BattleBox1920/worlds/` initialize automatically).
-2. Run `/bb setup` to open the **Arenas Dashboard** Chest GUI:
-   - Click **Create New Arena** to build inside the current world using the **Paper Native Dialog** form (ID, display name, mode, center material, timers), **or**
-   - Drop a built world folder or Java Edition `.zip` archive into `plugins/BattleBox1920/worlds/<world>` (or the server root) and run `/bb import <worldFolder|archive.zip> [arenaId]` — or click **Import World** in `/bb setup` — to extract asynchronously and load with `VoidChunkGenerator` as a **Whole-World Arena** (manual Pos1/Pos2 bounds optional; `.mcworld` archives are detected with a direct [Chunker](https://chunker.app) conversion link).
-3. Use the hotbar setup tools and Checklist GUI (`/bb setup`) to configure:
-   - **Slot 0:** Arena Bounds (`Left=Pos1`, `Right=Pos2`) *(optional for whole-world arenas)*
-   - **Slot 1:** 3×3 Capture Center (`Right-Click` center block, or `Shift+Right-Click` for manual corners)
-   - **Slot 2:** Waiting Lobby (`Left-Click`) & Spectator Spawn (`Right-Click`)
-   - **Slot 3:** Team Spawns (`Right-Click`, auto-detects colored floor wool/concrete including both `LIME_*` and `GREEN_*`; `Shift+Right-Click` cycles only the teams enabled for that arena's mode/pair)
-   - **Slot 4:** Team Starting Gates (`Left=Pos1`, `Right=Pos2`)
-   - **Slot 7 (Checklist GUI):** Edit **Rounds**, **Min Players**, and **Mode / Team Pair (`RED vs BLUE` / `LIME vs YELLOW` / `4-Team`)**, quick-teleport to spawns, or click **Save & Test**!
-   - **Slot 8:** Save & Exit Setup (restores your survival inventory & gamemode).
-4. Players join via `/bb play` (GUI), `/bb join`, right-clicking a bound `[BattleBox]` lobby sign (`[BattleBox]` on line 1, `<arenaId>` on line 2), or auto-join in `DEDICATED` mode.
-
-## Commands
-| Command | Description | Permission |
-| --- | --- | --- |
-| `/bb` / `/bb help [player\|admin\|setup\|all]` | Permission-aware clickable command guide | Everyone (`battlebox1920.play`) |
-| `/bb play [4v4\|4x4]` / `/bb gui` | Open the Arena Selector & Quick Join GUI | `battlebox1920.play` |
-| `/bb list` / `/bb arenas` | List arenas with live status and clickable join/edit actions | `battlebox1920.play` |
-| `/bb join [arenaId\|random [4v4\|4x4]]` | Join a Battle Box match or auto-pick the fullest joinable arena | `battlebox1920.play` |
-| `/bb leave` | Leave your current match permanently | `battlebox1920.play` |
-| `/bb rejoin` | Reconnect to an interrupted active match within grace period | `battlebox1920.play` |
-| `/bb kit` | Open the kit selector during `KIT_SELECTION` | `battlebox1920.play` |
-| `/bb stats [player]` | Open the 27-slot Battle Box Stats GUI (or print console summary) | `battlebox1920.play` |
-| `/bb top [points\|kills\|wins\|round_wins\|wool]` | View top-10 cached leaderboard | `battlebox1920.play` |
-| `/bb setup [arenaId\|save\|exit]` | Open Setup Dashboard or edit/save an arena | `battlebox1920.admin` |
-| `/bb import <worldFolder\|archive.zip> [arenaId]` | Import a map folder or `.zip` archive as a whole-world arena | `battlebox1920.admin` |
-| `/bb edit <arenaId>` | Enter setup mode directly for an idle arena | `battlebox1920.admin` |
-| `/bb enable <arenaId>` | Validate and enable an arena for play | `battlebox1920.admin` |
-| `/bb disable <arenaId>` | Disable an arena and safely stop any active match | `battlebox1920.admin` |
-| `/bb stop <arenaId>` | Safely abort a running match and restore players | `battlebox1920.admin` |
-| `/bb forcestart [arenaId]` | Force-start your current waiting match or a named arena | `battlebox1920.admin` |
-| `/bb giveitem <itemId> [amount]` | Give any custom Spark, Orb, Timed Orb, or TNT item for testing | `battlebox1920.admin` |
-| `/bb reload` | Reload `config.yml`, `messages.yml`, `scoreboard.yml`, `tab.yml`, arenas, and `kits.yml` | `battlebox1920.admin` |
-
-## Permissions
-| Permission | Description | Default |
-| --- | --- | --- |
-| `battlebox1920.play` | Access player commands (`/bb help`, `play`, `join`, `leave`, `rejoin`, `list`, `kit`, `stats`, `top`) | Everyone (`true`) |
-| `battlebox1920.admin` | Access arena management, world import, `forcestart`, `giveitem`, and `reload` | OP |
-
-## PlaceholderAPI Placeholders (`%battlebox1920_<name>%`)
-- **Player Stats (non-blocking cache):** `points`, `kills`, `deaths`, `match_wins`, `round_wins`, `wool_placed`, `favorite_kit`
-- **Live Match State:** `arena`, `state`, `team`, `round`, `match_points`
-- **Leaderboards (via `LeaderboardCache`):** `top_<metric>_<rank>_name` and `top_<metric>_<rank>_value` (e.g. `%battlebox1920_top_points_1_name%`; metrics: `points`, `kills`, `match_wins`, `round_wins`, `wool_placed`)
-
-## Building from Source
-Requires **Java 25**:
-```bash
-./gradlew clean build test
-```
-Output JAR: `build/libs/BattleBox1920-1.1.0.jar`
-
-## Bugs, Suggestions & Contributing
-- **Bug Reports & Feature Ideas:** Please open an issue on **[GitHub Issues](https://github.com/subham1920/BattleBox1920/issues/new/choose)** — whether you found a bug, have a kit/item suggestion, or want to request a new quality-of-life feature.
-- **Documentation & License:**
-  - [ARCHITECTURE.md](ARCHITECTURE.md)
-  - [CONTRIBUTING.md](CONTRIBUTING.md)
-  - [CHANGELOG.md](CHANGELOG.md)
-  - [Project Structure](docs/project-structure.md)
-  - [Internal API & Event Examples](docs/internal-api.md)
-  - [External APIs](docs/external-apis.md)
-  - Licensed under the [MIT License](LICENSE).
+## Building, Docs & Support
+- **Found a bug or have a suggestion?** Please open an issue on **[GitHub Issues](https://github.com/subham1920/BattleBox1920/issues/new/choose)** — whether you spotted a bug, have an item/kit idea, or want a new feature!
+- **PlaceholderAPI (`%battlebox1920_<name>%`):** Supports `points`, `kills`, `deaths`, `match_wins`, `round_wins`, `wool_placed`, `favorite_kit`, `arena`, `state`, `team`, `round`, `match_points`, and `top_<metric>_<rank>_name/value`.
+- **Building from Source (Java 25):** `./gradlew clean build test` → `build/libs/BattleBox1920-1.1.0.jar`.
+- **Developer Docs:** [ARCHITECTURE.md](ARCHITECTURE.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md) · [Project Structure](docs/project-structure.md) · [Internal API](docs/internal-api.md) · [External APIs](docs/external-apis.md) · [MIT License](LICENSE).
